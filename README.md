@@ -8,46 +8,24 @@ Let AI assistants (Claude, Cursor, Antigravity, or any MCP client) drive **Adobe
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" alt="Title animation rendered by aerender from a composition an AI agent built through this server" width="720" />
+  <img src="assets/demo.gif" alt="Gold cinematic title DIPESH SAPKOTA, COMING SOON, animating over dark smoke: the letters fade in, a lens flare sweeps across, then it fades out" width="720" />
   <br />
-  <sub>Real output: an agent built this comp in After Effects 2024 through this server (20 build calls over MCP), then rendered it with <code>ae_render_composition</code>.</sub>
+  <sub>Real output: one prompt in the AE Agent panel built this title in After Effects 2024 (<a href="#one-prompt-in-the-ae-agent-panel">how</a>). Frames rendered straight from the comp.</sub>
 </p>
 
 ## One prompt in the AE Agent panel
 
 > *"create a movie title like Text Logo for my name Dipesh Sapkota"*
 
-This prompt was typed into the [AE Agent panel](#use-it-inside-after-effects-ae-agent-panel) inside After Effects 2024, running on Claude through a Claude Code sign-in with no API key. It was done in 147 s. The agent built a new 10-second comp with 11 layers:
+This prompt was typed into the [AE Agent panel](#use-it-inside-after-effects-ae-agent-panel) inside After Effects 2024, running on Claude through a Claude Code sign-in with no API key. It was done in 147 s. The agent built the animation above: a new 10-second comp with 11 layers.
 - fractal-noise smoke;
 - gold title text with bevel, light sweep and glow;
 - glowing lines and a lens flare;
 - letterbox bars and a fade-out.
 
-The frames below are rendered straight from that comp.
-
-<p align="center">
-  <img src="assets/screenshots/agent-title.jpg" alt="Gold cinematic title reading DIPESH SAPKOTA, COMING SOON, over dark smoke, built by the AE Agent panel" width="720" />
-</p>
-
-<p align="center">
-  <img src="assets/screenshots/agent-title-frames.jpg" alt="Four frames of the title animation: letters fading in at 1.5 s and 2.5 s, a lens flare sweep at 4 s, and the fade-out at 9.6 s" width="720" />
-</p>
-
 | The panel after the run | The timeline it built |
 |---|---|
 | <img src="assets/screenshots/ae-agent-panel.png" alt="AE Agent panel showing the prompt, its steps (including one failed script it recovered from) and the agent's summary, done in 147 s" /> | <img src="assets/screenshots/agent-title-timeline.png" alt="After Effects timeline of the title comp: fade out, letterbox, vignette, lens flare, tagline, lines and title layers" /> |
-
-## Screenshots (from an MCP client)
-
-These were captured from After Effects 2024 right after an AI client built a comp over MCP, and cropped to the relevant panels.
-
-| The timeline the agent built | The composition viewer |
-|---|---|
-| <img src="assets/screenshots/ae-timeline.png" alt="After Effects timeline with layers, adjustment layers and keyframes created over MCP" /> | <img src="assets/screenshots/ae-comp-viewer.png" alt="After Effects composition viewer showing the AI-built title card" width="320" /> |
-
-**What the AI sees.** `ae_export_frame` returns the rendered frame as an image, so a multimodal model can check its own work:
-
-<img src="assets/screenshots/export-frame.png" alt="Frame exported from After Effects and returned to the AI as an image" width="640" />
 
 ## What you can do
 
