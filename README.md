@@ -194,6 +194,7 @@ See [one prompt in the AE Agent panel](#one-prompt-in-the-ae-agent-panel) for wh
 5. In its **Settings** tab, under **AI to use**, pick your app (or an API key provider and paste the key).
 6. In the **Agent** tab, type a request and press **Run** (or Ctrl+Enter / Cmd+Enter).
 
+- **Add image** attaches a reference picture (PNG, JPG, WebP or GIF, up to 3.75 MB), such as a style frame or a sketch, so you can show what you want instead of describing it. **Paste** (or Ctrl+Shift+V / Cmd+Shift+V in the prompt) attaches the picture on the clipboard instead, such as a screenshot, scaled down to 1568 px if it is bigger. It stays attached for the next runs until you press **Remove image**.
 - **Tell it my active comp and selected layers** (on by default) lets you say things like *"make the selected layers bounce in one after another"*.
 - **Steps** lists each action as it happens; **Result** shows the agent's summary or the error.
 - **Stop** halts it before its next action. Every action is its own undo step.

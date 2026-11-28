@@ -310,6 +310,33 @@ describe('AEAgentRunner provider details', () => {
     vi.restoreAllMocks();
   });
 
+  it('puts an attached image in the first message, in each provider’s format', async () => {
+    const image = { path: 'ref.png', mediaType: 'image/png', data: 'iVBO' };
+    const replies = {
+      openai: { choices: [{ message: { role: 'assistant', content: 'ok' } }] },
+      anthropic: { content: [{ type: 'text', text: 'ok' }] },
+      gemini: { candidates: [{ content: { role: 'model', parts: [{ text: 'ok' }] } }] }
+    };
+    const firstMessage = async (provider: keyof typeof replies) => {
+      const mockFetch = vi.fn().mockResolvedValueOnce(ok(replies[provider]));
+      vi.stubGlobal('fetch', mockFetch);
+      await new AEAgentRunner(new ToolRegistry(new MockAEBridge())).run('match this', { provider, apiKey: 'k', image });
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+      return provider === 'gemini' ? body.contents[0].parts : provider === 'openai' ? body.messages[1].content : body.messages[0].content;
+    };
+
+    expect(await firstMessage('openai')).toEqual([
+      { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBO' } },
+      { type: 'text', text: 'match this' }
+    ]);
+    expect(await firstMessage('anthropic')).toEqual([
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBO' } },
+      { type: 'text', text: 'match this' }
+    ]);
+    expect(await firstMessage('gemini')).toEqual([{ inline_data: { mime_type: 'image/png', data: 'iVBO' } }, { text: 'match this' }]);
+    vi.unstubAllGlobals();
+  });
+
   it('never sends base64 frames to OpenAI as text', async () => {
     const registry = new ToolRegistry(new MockAEBridge());
     vi.spyOn(registry, 'executeTool').mockResolvedValueOnce({ outputPath: 'f.png', imageBase64: 'QUJD' });
