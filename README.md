@@ -36,7 +36,7 @@ This prompt was typed into the [AE Agent panel](#use-it-inside-after-effects-ae-
 - **Effects:** add any effect by match name or display name, set its parameters, remove it.
 - **Output:** export a frame as an image for the AI to look at, add to the Render Queue, or render in the background with `aerender` and live frame progress.
 - **Escape hatch:** run any ExtendScript with `ae_eval_script`.
-- **Or skip the AI client:** type prompts straight into the **AE Agent** panel inside After Effects, using your Claude, ChatGPT or Antigravity sign-in ([below](#use-it-inside-after-effects-ae-agent-panel)).
+- **Or skip the AI client:** type prompts straight into the **AE Agent** panel inside After Effects, using your Claude, ChatGPT or Antigravity sign-in, and attach or paste a reference image to show what you want ([below](#use-it-inside-after-effects-ae-agent-panel)).
 
 ## Built to be safe in an editor's project
 
@@ -176,7 +176,11 @@ With several After Effects versions installed, commands go to the version that i
 
 A dockable panel where you type what you want and the agent does it in the open project. It runs on **Claude, ChatGPT (Codex) or Antigravity with the subscription you're already signed in to**, so you don't need an API key. If you'd rather use a key, it also takes an Anthropic, OpenAI or Google Gemini API key.
 
-<img src="assets/screenshots/ae-agent-settings.png" alt="AE Agent Settings tab with Claude (your Claude Code sign-in) selected and no API key needed" width="360" />
+**Show it what you mean:** attach a style frame, a sketch or a screenshot with **Add image**, or copy one and press **Paste**. The agent gets the picture with your prompt and uses it as the reference.
+
+| Agent tab: a prompt with a pasted reference image | Settings tab: pick the AI you're signed in to |
+|---|---|
+| <img src="assets/screenshots/ae-agent-agent.png" alt="AE Agent panel with a dark theme and cyan accents: a prompt asking for a Summer Sale title in the style of the attached frame, a pasted image attached, and the Run button" width="360" /> | <img src="assets/screenshots/ae-agent-settings.png" alt="AE Agent Settings tab with Claude (your Claude Code sign-in) selected and no API key needed" width="360" /> |
 
 See [one prompt in the AE Agent panel](#one-prompt-in-the-ae-agent-panel) for what a run looks like.
 
