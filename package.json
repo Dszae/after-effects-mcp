@@ -28,6 +28,7 @@
     "test": "vitest run --coverage",
     "test:unit": "vitest run",
     "test:ae": "node scripts/e2e-real-ae.mjs",
+    "install-panel": "npm run build && node scripts/install-panel.mjs",
     "agent": "tsx src/agent/cli.ts",
     "prepublishOnly": "npm run build && npm test"
   },
