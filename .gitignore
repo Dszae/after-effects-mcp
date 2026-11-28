@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.env
+*.log
+*.aep
+*.mov
+*.mp4
+*.png

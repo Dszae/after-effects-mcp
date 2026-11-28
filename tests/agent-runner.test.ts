@@ -1,0 +1,242 @@
+import { describe, it, expect, vi } from 'vitest';
+import { AEAgentRunner } from '../src/agent/runner.js';
+import { ToolRegistry } from '../src/tools/registry.js';
+import { MockAEBridge } from '../src/bridge/mock-bridge.js';
+
+describe('AEAgentRunner Multi-Provider', () => {
+  it('should throw if no API key is provided for detected provider', async () => {
+    const bridge = new MockAEBridge();
+    const registry = new ToolRegistry(bridge);
+    const runner = new AEAgentRunner(registry);
+
+    const oldOpenAi = process.env['OPENAI_API_KEY'];
+    const oldAnthropic = process.env['ANTHROPIC_API_KEY'];
+    const oldGemini = process.env['GEMINI_API_KEY'];
+
+    delete process.env['OPENAI_API_KEY'];
+    delete process.env['ANTHROPIC_API_KEY'];
+    delete process.env['GEMINI_API_KEY'];
+
+    await expect(runner.run('Create a comp')).rejects.toThrow('API key not found');
+
+    if (oldOpenAi) process.env['OPENAI_API_KEY'] = oldOpenAi;
+    if (oldAnthropic) process.env['ANTHROPIC_API_KEY'] = oldAnthropic;
+    if (oldGemini) process.env['GEMINI_API_KEY'] = oldGemini;
+  });
+
+  it('should run OpenAI provider flow with tool calls and final answer', async () => {
+    const bridge = new MockAEBridge();
+    const registry = new ToolRegistry(bridge);
+    const runner = new AEAgentRunner(registry);
+
+    const stepsReceived: any[] = [];
+    const mockFetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                tool_calls: [
+                  {
+                    id: 'call_1',
+                    type: 'function',
+                    function: {
+                      name: 'ae_create_composition',
+                      arguments: JSON.stringify({ name: 'Agent Comp', width: 1920, height: 1080, duration: 10, frameRate: 30 })
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: 'I have created the composition "Agent Comp" successfully.'
+              }
+            }
+          ]
+        })
+      });
+
+    vi.stubGlobal('fetch', mockFetch);
+
+    const result = await runner.run('Create a composition called Agent Comp', {
+      apiKey: 'test-sk-key',
+      provider: 'openai',
+      onStep: (step) => stepsReceived.push(step)
+    });
+
+    expect(result.finalResponse).toContain('Agent Comp');
+    expect(stepsReceived.some(s => s.type === 'tool_call')).toBe(true);
+    expect(stepsReceived.some(s => s.type === 'tool_result')).toBe(true);
+    expect(stepsReceived.some(s => s.type === 'answer')).toBe(true);
+
+    vi.unstubAllGlobals();
+  });
+
+  it('should handle OpenAI API error response', async () => {
+    const bridge = new MockAEBridge();
+    const registry = new ToolRegistry(bridge);
+    const runner = new AEAgentRunner(registry);
+
+    const mockFetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      text: async () => 'Invalid API key'
+    });
+
+    vi.stubGlobal('fetch', mockFetch);
+
+    await expect(
+      runner.run('test', { apiKey: 'bad-key', provider: 'openai' })
+    ).rejects.toThrow('OpenAI API error (401)');
+
+    vi.unstubAllGlobals();
+  });
+
+  it('should run Anthropic provider flow with tool calls and answer', async () => {
+    const bridge = new MockAEBridge();
+    const registry = new ToolRegistry(bridge);
+    const runner = new AEAgentRunner(registry);
+
+    const mockFetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          content: [
+            {
+              type: 'tool_use',
+              id: 'toolu_1',
+              name: 'ae_create_composition',
+              input: { name: 'Anthropic Comp', width: 1080, height: 1080, duration: 5, frameRate: 30 }
+            }
+          ]
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          content: [
+            {
+              type: 'text',
+              text: 'Comp created via Claude.'
+            }
+          ]
+        })
+      });
+
+    vi.stubGlobal('fetch', mockFetch);
+
+    const result = await runner.run('Create square comp', {
+      apiKey: 'test-anthropic-key',
+      provider: 'anthropic'
+    });
+
+    expect(result.finalResponse).toBe('Comp created via Claude.');
+
+    vi.unstubAllGlobals();
+  });
+
+  it('should handle Anthropic API error', async () => {
+    const bridge = new MockAEBridge();
+    const registry = new ToolRegistry(bridge);
+    const runner = new AEAgentRunner(registry);
+
+    const mockFetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      text: async () => 'Rate limit exceeded'
+    });
+
+    vi.stubGlobal('fetch', mockFetch);
+
+    await expect(
+      runner.run('test', { apiKey: 'key', provider: 'anthropic' })
+    ).rejects.toThrow('Anthropic API error (429)');
+
+    vi.unstubAllGlobals();
+  });
+
+  it('should run Gemini provider flow with function calls and answer', async () => {
+    const bridge = new MockAEBridge();
+    const registry = new ToolRegistry(bridge);
+    const runner = new AEAgentRunner(registry);
+
+    const mockFetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    functionCall: {
+                      name: 'ae_create_composition',
+                      args: { name: 'Gemini Comp', width: 1920, height: 1080, duration: 10, frameRate: 30 }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: 'Finished by Gemini.'
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      });
+
+    vi.stubGlobal('fetch', mockFetch);
+
+    const result = await runner.run('Create Gemini comp', {
+      apiKey: 'test-gemini-key',
+      provider: 'gemini'
+    });
+
+    expect(result.finalResponse).toBe('Finished by Gemini.');
+
+    vi.unstubAllGlobals();
+  });
+
+  it('should handle Gemini API error', async () => {
+    const bridge = new MockAEBridge();
+    const registry = new ToolRegistry(bridge);
+    const runner = new AEAgentRunner(registry);
+
+    const mockFetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      text: async () => 'Invalid parameter'
+    });
+
+    vi.stubGlobal('fetch', mockFetch);
+
+    await expect(
+      runner.run('test', { apiKey: 'key', provider: 'gemini' })
+    ).rejects.toThrow('Gemini API error (400)');
+
+    vi.unstubAllGlobals();
+  });
+});
