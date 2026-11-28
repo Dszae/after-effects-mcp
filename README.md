@@ -1,102 +1,72 @@
 # after-effects-mcp
 
-<p align="center">
-  <img src="assets/hero-banner.png" alt="After Effects MCP Banner" width="100%" />
+Let AI assistants (Claude, Cursor, Antigravity, or any MCP client) drive **Adobe After Effects**: build compositions, layers, keyframes, expressions and effects, look at the result, and render it.
+
+<p>
+  <a href="https://github.com/Dszae/after-effects-mcp/actions/workflows/ci.yml"><img src="https://github.com/Dszae/after-effects-mcp/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT license" />
 </p>
 
-> **Enterprise-Grade Model Context Protocol (MCP) Server for Adobe After Effects Automation**  
-> Control After Effects directly from AI agents (**Claude Code**, **Antigravity**, **Cursor**, **Windsurf**, **Claude Desktop**) or directly using LLM API keys (**OpenAI**, **Anthropic**, **Gemini**).
-
 <p align="center">
-  <a href="https://github.com/Dszae/after-effects-mcp/actions"><img src="https://github.com/Dszae/after-effects-mcp/actions/workflows/ci.yml/badge.svg" alt="CI Build" /></a>
-  <a href="https://github.com/Dszae/after-effects-mcp"><img src="https://img.shields.io/badge/tests-89%2F89%20passed-success.svg" alt="Tests" /></a>
-  <a href="https://github.com/Dszae/after-effects-mcp"><img src="https://img.shields.io/badge/coverage-94.5%25%20lines-success.svg" alt="Coverage" /></a>
-  <a href="https://github.com/Dszae/after-effects-mcp"><img src="https://img.shields.io/badge/TypeScript-5.7-blue.svg" alt="TypeScript" /></a>
-  <a href="https://github.com/Dszae/after-effects-mcp"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License" /></a>
+  <img src="assets/demo.gif" alt="Title animation rendered by aerender from a composition an AI agent built through this server" width="720" />
+  <br />
+  <sub>Real output: an agent built this comp in After Effects 2024 through this server (20 build calls over MCP), then rendered it with <code>ae_render_composition</code>.</sub>
 </p>
 
----
+## Screenshots
 
-## 🎬 Live Agent Execution Demo
+Captured from After Effects 2024 right after the agent's run (cropped to the relevant panels).
 
-<p align="center">
-  <img src="assets/demo.gif" alt="After Effects AI MCP Server Demo" width="100%" />
-</p>
+| The timeline the agent built | The composition viewer |
+|---|---|
+| <img src="assets/screenshots/ae-timeline.png" alt="After Effects timeline with layers, adjustment layers and keyframes created over MCP" /> | <img src="assets/screenshots/ae-comp-viewer.png" alt="After Effects composition viewer showing the AI-built title card" width="320" /> |
 
----
+**What the AI sees.** `ae_export_frame` returns the rendered frame as an image, so a multimodal model can check its own work:
 
-## 🖥️ Visual Showcase & UI Layout
+<img src="assets/screenshots/export-frame.png" alt="Frame exported from After Effects and returned to the AI as an image" width="640" />
 
-<p align="center">
-  <img src="assets/screenshot-showcase.png" alt="After Effects MCP Showcase" width="100%" />
-</p>
+## What you can do
 
----
+- **Projects:** open, save, close, create, inspect.
+- **Compositions:** list, inspect every layer and transform, create, duplicate.
+- **Layers:** text, solid, shape (rectangle/ellipse), null, camera, light, adjustment, imported footage; move, scale, rotate, fade, parent, retime, delete.
+- **Animation:** keyframes at any time, expressions (`wiggle`, `loopOut`, ...), any property by path.
+- **Effects:** add any effect by match name or display name, set its parameters, remove it.
+- **Output:** export a frame as an image for the AI to look at, add to the Render Queue, or render in the background with `aerender` and live frame progress.
+- **Escape hatch:** run any ExtendScript with `ae_eval_script`.
 
-## 🚀 Key Capabilities
+## Built to be safe in an editor's project
 
-- **33 High-Level & Granular MCP Tools**: Complete control over projects, compositions, typography layers, solids, vector shapes, 3D cameras, lights, adjustment layers, footage import, transforms, keyframes, expressions, and effects.
-- **Multimodal Visual Feedback**: `ae_export_frame` instantly renders timeline snapshots at any timestamp to PNG and passes base64 previews back to multimodal LLMs (Claude 3.5 Sonnet, GPT-4o, Gemini 1.5 Pro) to inspect motion design visually.
-- **Autonomous Atomic Undo Groups**: Every operation is wrapped in native `app.beginUndoGroup` / `app.endUndoGroup` so any AI action can be instantly undone inside After Effects with `Ctrl+Z` (`Cmd+Z`).
-- **Defensive ES3 ExtendScript Polyfills**: Embeds a zero-dependency JSON2 serializer/parser and error handling harness directly in the preamble of all scripts to avoid ES3 engine crashes.
-- **Multi-Transport Execution Bridges**:
-  - `cli` mode: Direct headless or interactive execution via `AfterFX.exe -r` with atomic temp JSON file IPC.
-  - `socket` mode: Low-latency TCP server on `localhost:12492` communicating with persistent ExtendScript listener for sub-10ms response times.
-  - `aerender` mode: Dedicated multi-threaded background video rendering via `aerender.exe` with real-time frame progress streaming.
-  - `mock` mode: Stateful virtual After Effects engine in pure TypeScript for offline testing, CI/CD, and simulation with 100% test fidelity.
-- **Direct LLM Agent Runner CLI (`ae-agent`)**: Run natural language prompts directly from your terminal using your choice of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY`.
+- **Every tool call is one undo step.** Press `Ctrl+Z` / `Cmd+Z` in After Effects to undo anything the AI did.
+- **Your unsaved work is never discarded silently.** `ae_new_project` and `ae_open_project` refuse while the open project has unsaved changes, and tell the AI to ask you to save or discard.
+- **No frozen After Effects.** Scripts run with AE's warning dialogs suppressed, and tools refuse actions that would open a modal prompt (like Save As).
+- **Clean timeouts.** If AE is busy and a command times out, it is cancelled, so it won't run unexpectedly later.
+- **One command at a time,** in the order the AI sent them.
+- **Honest render results.** `aerender` exits with code 0 even when a render fails, so the server reads its log and reports the real error.
 
----
+## Requirements
 
-## 📦 Installation & Setup
+- **Adobe After Effects.** Tested end to end on After Effects 2024 for Windows. macOS uses AppleScript (`DoScriptFile`); it is implemented but not yet verified on a Mac.
+- **Node.js 18 or newer.**
+- **One After Effects setting (required):** open *Edit > Preferences > Scripting & Expressions* (macOS: *After Effects > Settings > Scripting & Expressions*) and turn on **Allow Scripts to Write Files and Access Network**. The server reads each command's result from a file AE writes, so nothing works without it.
+
+## Install
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/Dszae/after-effects-mcp.git
 cd after-effects-mcp
-
-# 2. Install dependencies and compile
 npm install
 npm run build
-
-# 3. (Recommended) Link globally so `after-effects-mcp` and `ae-agent` commands work everywhere
-npm link
-
-# 4. Run automated test suite (89 tests, 100% verified)
-npm test
 ```
 
----
+Optional: `npm link` puts `after-effects-mcp` and `ae-agent` on your PATH.
 
-## 🔌 Connecting to AI Agents
+## Connect your AI client
 
-### 1. Claude Desktop
-Add the server to your `claude_desktop_config.json`:
-- **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
+The server speaks MCP over stdio. Point your client at `dist/index.js`. On Windows, forward slashes in paths avoid JSON escaping mistakes (`C:/Users/you/after-effects-mcp/dist/index.js`).
 
-```json
-{
-  "mcpServers": {
-    "after-effects": {
-      "command": "node",
-      "args": ["/ABSOLUTE/PATH/TO/after-effects-mcp/dist/index.js"],
-      "env": {
-        "AE_MCP_BRIDGE_MODE": "auto"
-      }
-    }
-  }
-}
-```
-*(If you ran `npm link`, you can simply set `"command": "after-effects-mcp"` and omit `args`).*
+**Claude Desktop:** edit `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\`, macOS: `~/Library/Application Support/Claude/`):
 
-### 2. Cursor
-In **Cursor Settings** → **Features** → **MCP** → **Add New MCP Server**:
-- **Name**: `after-effects`
-- **Type**: `command`
-- **Command**: `after-effects-mcp` *(or `node /ABSOLUTE/PATH/TO/after-effects-mcp/dist/index.js`)*
-
-Or create `.cursor/mcp.json` in your project root:
 ```json
 {
   "mcpServers": {
@@ -108,152 +78,151 @@ Or create `.cursor/mcp.json` in your project root:
 }
 ```
 
-### 3. Claude Code & Antigravity
-Run directly in your terminal:
-```bash
-# If globally linked with `npm link`:
-claude mcp add after-effects after-effects-mcp
-
-# Or using absolute path:
-claude mcp add after-effects node /ABSOLUTE/PATH/TO/after-effects-mcp/dist/index.js
-```
-
----
-
-## 🤖 Using with LLM API Keys (`ae-agent` CLI)
-
-If you don't use Claude Desktop or Cursor, you can run prompts directly from any terminal using OpenAI, Anthropic, or Gemini:
+**Claude Code:**
 
 ```bash
-# Set your API key in environment or .env file
-export OPENAI_API_KEY="sk-..."
-# or export ANTHROPIC_API_KEY="sk-ant-..."
-# or export GEMINI_API_KEY="AIza..."
-
-# Execute motion design prompts directly
-ae-agent "Create a 1080x1920 60fps comp called ShortsReel, add a dark background solid, and add a centered glowing white title 'Future of Motion'"
-
-# Specify provider or model
-ae-agent "Add a 3D orbit camera and a bounce entrance animation" --provider anthropic --model claude-3-5-sonnet-latest
+claude mcp add after-effects -- node /ABSOLUTE/PATH/TO/after-effects-mcp/dist/index.js
 ```
 
----
+**Cursor:** *Settings > MCP > Add new MCP server*, or `.cursor/mcp.json` with the same JSON as Claude Desktop.
 
-## 🛠️ Complete Tools Reference (33 Tools)
+**Antigravity / others:** see the ready-made files in [`config/`](config/).
 
-### System & Lifecycle
-| Tool Name | Description | Parameters |
-|-----------|-------------|------------|
-| `ae_get_system_status` | Inspect installed AE versions, running process, active bridge, platform | *(none)* |
-| `ae_launch_app` | Launch Adobe After Effects application if closed | `versionYear?` (e.g. 2024, 2025) |
-| `ae_eval_script` | Execute arbitrary custom ExtendScript (JSX) safely with JSON return | `script`, `undoName?` |
+Then ask something like *"Create a 1080x1920 30fps comp called Reel, add a dark background and a centred white title that fades in over the first second, then show me frame 2."*
 
-### Project Management
-| Tool Name | Description | Parameters |
-|-----------|-------------|------------|
-| `ae_get_project_info` | Inspect active project stats (path, item counts, color depth, timecode) | *(none)* |
-| `ae_new_project` | Create a fresh blank project | *(none)* |
-| `ae_open_project` | Open an `.aep` project file | `filePath` |
-| `ae_save_project` | Save current project in-place or Save As to target path | `filePath?` |
-| `ae_close_project` | Close current project | `saveChanges?` (default: true) |
+## Configuration
 
-### Composition Management
-| Tool Name | Description | Parameters |
-|-----------|-------------|------------|
-| `ae_list_compositions` | List all comps with ID, name, dimensions, framerate, duration | *(none)* |
-| `ae_get_composition` | Deep inspect comp hierarchy, all layers, transforms, and properties | `compIdentifier` (name or ID) |
-| `ae_create_composition` | Create a new composition | `name`, `width`, `height`, `duration`, `frameRate`, `pixelAspect?`, `bgColor?` |
-| `ae_duplicate_composition` | Duplicate an existing composition | `compIdentifier`, `newName?` |
+All optional. Set them in your MCP client's `env` block (a `.env` file only works if it is in the folder the server is started from).
 
-### Layer Creation & Control
-| Tool Name | Description | Parameters |
-|-----------|-------------|------------|
-| `ae_list_layers` | List all layers in a composition | `compIdentifier` |
-| `ae_create_text_layer` | Create typography layer with styling and positioning | `compIdentifier`, `text`, `fontSize?`, `fontFamily?`, `fillColor?`, `strokeColor?`, `strokeWidth?`, `position?`, `justification?`, `tracking?` |
-| `ae_create_solid_layer` | Create solid color layer | `compIdentifier`, `name`, `color` ([r,g,b] 0-1), `width?`, `height?`, `duration?` |
-| `ae_create_shape_layer` | Create vector shape layer (rect/ellipse with stroke and fill) | `compIdentifier`, `shapeType` ('rectangle'\|'ellipse'), `size`, `fillColor?`, `strokeColor?`, `strokeWidth?`, `position?` |
-| `ae_create_null_layer` | Create null controller layer for rigs and parenting | `compIdentifier`, `name?`, `duration?` |
-| `ae_create_camera_layer`| Create 3D camera layer | `compIdentifier`, `name?`, `centerPoint?` |
-| `ae_create_light_layer` | Create 3D light source | `compIdentifier`, `name?`, `centerPoint?` |
-| `ae_create_adjustment_layer` | Create adjustment layer for color grade and composite effects | `compIdentifier`, `name?` |
-| `ae_import_footage` | Import video/audio/image asset and optionally insert into comp | `filePath`, `compIdentifier?` |
-| `ae_modify_layer` | Modify transforms (pos, scale, rot, opacity, anchor), 3D switch, timing, parenting | `compIdentifier`, `layerIdentifier`, `transform?`, `name?`, `enabled?`, `locked?`, `is3D?`, `parentIndex?`, `inPoint?`, `outPoint?`, `startTime?` |
-| `ae_delete_layer` | Remove a layer from a composition | `compIdentifier`, `layerIdentifier` |
+| Variable | Default | What it does |
+|---|---|---|
+| `AE_MCP_BRIDGE_MODE` | `auto` | `auto`/`cli` drive the real After Effects. `mock` simulates AE in memory for testing without AE; it never touches a real project. |
+| `AE_APP_PATH` | auto-detected | Full path to `AfterFX.exe` (Windows) or the `Adobe After Effects 20XX.app` bundle (macOS), if AE is installed somewhere unusual or you want to pin one version. |
+| `AE_AERENDER_PATH` | auto-detected | Full path to `aerender` for `ae_render_composition`. |
 
-### Animation, Keyframes & Expressions
-| Tool Name | Description | Parameters |
-|-----------|-------------|------------|
-| `ae_set_property_value` | Set static value on any property path | `compIdentifier`, `layerIdentifier`, `propertyPath`, `value` |
-| `ae_add_keyframe` | Add animation keyframe at a timestamp | `compIdentifier`, `layerIdentifier`, `propertyPath`, `time`, `value` |
-| `ae_set_expression` | Set or update an After Effects mathematical expression | `compIdentifier`, `layerIdentifier`, `propertyPath`, `expression`, `enabled?` |
+With several After Effects versions installed, commands go to the version that is already open. If none is open, the newest is launched (pin one with `AE_APP_PATH`).
 
-### Effects & Presets
-| Tool Name | Description | Parameters |
-|-----------|-------------|------------|
-| `ae_add_effect` | Apply effect by match name or display name | `compIdentifier`, `layerIdentifier`, `effectName` |
-| `ae_set_effect_parameter` | Set parameter value of an applied effect | `compIdentifier`, `layerIdentifier`, `effectIdentifier`, `parameterName`, `value` |
-| `ae_remove_effect` | Remove an effect from a layer | `compIdentifier`, `layerIdentifier`, `effectIdentifier` |
+## Tools (33)
 
-### Rendering & Multimodal Visual Feedback
-| Tool Name | Description | Parameters |
-|-----------|-------------|------------|
-| `ae_export_frame` | Snapshot a single frame as PNG and return base64 preview for multimodal AI inspection | `compIdentifier`, `time?`, `outputPath` |
-| `ae_render_queue_add` | Add composition to After Effects Render Queue | `compIdentifier`, `outputPath`, `renderSettingsTemplate?`, `outputModuleTemplate?` |
-| `ae_render_composition` | Direct background render via `aerender.exe` with live frame progress tracking | `compName`, `outputPath`, `projectPath?`, `startFrame?`, `endFrame?`, `renderSettingsTemplate?`, `outputModuleTemplate?` |
+### System
+| Tool | What it does |
+|---|---|
+| `ae_get_system_status` | Installed versions, whether AE is running, and setup problems (e.g. the scripting preference is off) |
+| `ae_launch_app` | Start After Effects (optionally a specific year) |
+| `ae_eval_script` | Run custom ExtendScript; its `return` value comes back as JSON |
 
-### Atomic Batching
-| Tool Name | Description | Parameters |
-|-----------|-------------|------------|
-| `ae_batch_commands` | Execute multiple tool actions sequentially inside a single undo group | `undoName`, `commands` (array of `{ tool, args }`) |
+### Project
+| Tool | What it does |
+|---|---|
+| `ae_get_project_info` | Path, unsaved changes, bit depth, item counts |
+| `ae_new_project` | New project (refuses if there are unsaved changes) |
+| `ae_open_project` | Open an `.aep` (refuses if there are unsaved changes) |
+| `ae_save_project` | Save, or Save As with `filePath` |
+| `ae_close_project` | Close, saving by default (`saveChanges: false` discards) |
 
----
+### Compositions
+| Tool | What it does |
+|---|---|
+| `ae_list_compositions` | All comps with size, fps, duration |
+| `ae_get_composition` | A comp with every layer, transform and text setting |
+| `ae_create_composition` | New comp: name, size, duration, fps, background colour |
+| `ae_duplicate_composition` | Duplicate a comp, optionally renamed |
 
-## 🧪 Testing & Verification
+### Layers
+| Tool | What it does |
+|---|---|
+| `ae_list_layers` | Layers of a comp |
+| `ae_create_text_layer` | Text with font, size, fill, stroke, tracking, alignment, position |
+| `ae_create_solid_layer` | Solid colour layer |
+| `ae_create_shape_layer` | Rectangle or ellipse with fill and stroke |
+| `ae_create_null_layer` | Null for rigs and parenting |
+| `ae_create_camera_layer` | 3D camera |
+| `ae_create_light_layer` | 3D light |
+| `ae_create_adjustment_layer` | Adjustment layer for grades and effects |
+| `ae_import_footage` | Import video, audio or images, optionally into a comp |
+| `ae_modify_layer` | Position, scale, rotation, opacity, anchor, 3D, parent, in/out points, name, visibility, lock |
+| `ae_delete_layer` | Remove a layer |
 
-The test suite runs with Vitest and v8 code coverage, strictly enforcing the required thresholds:
+### Animation
+| Tool | What it does |
+|---|---|
+| `ae_set_property_value` | Set any property by path (e.g. `["Transform","Opacity"]`); on an animated property it sets a keyframe at the current time |
+| `ae_add_keyframe` | Keyframe any property at a time in seconds |
+| `ae_set_expression` | Set or disable an expression; returns AE's expression error if there is one |
+
+### Effects
+| Tool | What it does |
+|---|---|
+| `ae_add_effect` | Add by match name (`ADBE Gaussian Blur 2`) or display name (`Glow`) |
+| `ae_set_effect_parameter` | Set a parameter, e.g. `Blurriness` |
+| `ae_remove_effect` | Remove an effect |
+
+### Output
+| Tool | What it does |
+|---|---|
+| `ae_export_frame` | Save one frame as PNG and return it to the AI as an image |
+| `ae_render_queue_add` | Add a comp to the Render Queue with optional templates |
+| `ae_render_composition` | Background render with `aerender`, with live frame progress. Renders the open project's saved file unless `projectPath` is given; warns if there are unsaved changes. The output module template decides the format, and the result has the real output path. |
+
+### Batch
+| Tool | What it does |
+|---|---|
+| `ae_batch_commands` | Run several tools in order in one call, stopping at the first failure. Each step is its own undo step. |
+
+## Standalone agent CLI (`ae-agent`)
+
+Run prompts from a terminal with your own API key, without an MCP client:
 
 ```bash
-npm test
+export ANTHROPIC_API_KEY=...        # or OPENAI_API_KEY / GEMINI_API_KEY
+ae-agent "Create a 1920x1080 comp called Intro with a centred white title 'Hello'"
+ae-agent "Add a slow wiggle to every shape layer" --provider anthropic --model claude-sonnet-5-5
+ae-agent --help
 ```
 
-### Coverage Report Summary
-- **Statements**: `93.71%` (Threshold: 80%)
-- **Lines**: `94.47%` (Threshold: 80%)
-- **Functions**: `92.64%` (Threshold: 80%)
-- **Branches**: `75.54%` (Threshold: 75%)
-- **Tests**: `89 passed (100% pass rate)` across 9 test suites
+Defaults: `claude-sonnet-5-5`, `gpt-4o`, `gemini-2.5-pro`. Pass `--model` to use another.
 
----
+## Troubleshooting
 
-## 🏛️ Architecture & Reliability Guarantees
+| Symptom | Fix |
+|---|---|
+| *"After Effects did not respond within 30s"* | Turn on **Allow Scripts to Write Files and Access Network** (see Requirements). Make sure no dialog is open in AE and it isn't rendering. `ae_get_system_status` reports the preference if it can read it. |
+| *"After Effects not found"* | Set `AE_APP_PATH` to `AfterFX.exe` / the `.app`. |
+| The first command is slow | If AE wasn't open, the first command launches it and waits up to 3 minutes for it to start. |
+| A different AE version opened | Open the version you want first, or set `AE_APP_PATH`. |
+| macOS asks to let your app control "Adobe After Effects" | Allow it. The server sends scripts through AppleScript. |
+| A render's file has a different extension | The output module template decides the format (the default is often H.264 `.mp4`). Pass `outputModuleTemplate`; the result shows the real path. |
+| A long render is cut off by your AI client | Some clients cap how long one tool call may run. Raise the client's MCP tool timeout, render a shorter frame range, or use `ae_render_queue_add` and render from After Effects. |
+| *"The open project has unsaved changes"* | Working as intended. Save (`ae_save_project`) or discard (`ae_close_project` with `saveChanges: false`) first. |
+
+## How it works
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│     AI Clients: Claude Code / Antigravity / Cursor / CLI        │
-└───────────────────────────────┬─────────────────────────────────┘
-                                │ JSON-RPC 2.0 (MCP Protocol via Stdio)
-┌───────────────────────────────▼─────────────────────────────────┐
-│              AfterEffectsMcpServer (server.ts)                  │
-├─────────────────────────────────────────────────────────────────┤
-│            ToolRegistry & Strict Zod Schema Validators          │
-└───────────────┬─────────────────────────────────┬───────────────┘
-                │                                 │
-     (Production Runtime)                 (Automated Testing/CI)
-┌───────────────▼───────────────┐        ┌────────▼──────────────┐
-│       AE Execution Bridge     │        │      MockAEBridge     │
-│  - CLI Bridge (AfterFX -r)    │        │  - Virtual AE Engine  │
-│  - Socket Bridge (TCP :12492) │        │  - State Graph        │
-│  - aerender (Batch Renderer)  │        │  - Fast Simulation    │
-└───────────────┬───────────────┘        └───────────────────────┘
-                │
-┌───────────────▼─────────────────────────────────────────────────┐
-│               Adobe After Effects ExtendScript Preamble         │
-│   - JSON2 Serialization & ES3 Polyfills                         │
-│   - Safe Error Sandboxing (try/catch -> structured JSON)        │
-│   - Automatic Undo Grouping (app.beginUndoGroup)                │
-└─────────────────────────────────────────────────────────────────┘
+AI client ──MCP (stdio)──▶ after-effects-mcp ──▶ After Effects
+                             │  validates args      Windows: AfterFX.exe -r script.jsx
+                             │  generates JSX       macOS:   osascript DoScriptFile
+                             │  queues commands     AE writes the JSON result to a temp file
+                             └──▶ aerender (background renders, progress parsed from its log)
 ```
 
-1. **Defensive ExtendScript Generation**: All ExtendScript code generated by `ExtendScriptTemplates` is wrapped with JSON2 polyfills, eliminating ES3 engine reference errors.
-2. **Reversibility**: AI commands are tagged with meaningful undo names so users can revert actions with a single `Ctrl+Z`.
-3. **Multi-Platform Support**: Path detection and execution logic handles both Windows (`AfterFX.exe`, `aerender.exe`) and macOS (`Adobe After Effects.app`, `aerender`).
+Each command is wrapped in an undo group, a JSON polyfill (ExtendScript is ES3), dialog suppression, error capture, and a cancel check used after timeouts.
+
+## Development
+
+```bash
+npm test          # vitest with coverage (thresholds enforced)
+npm run build     # type-check and compile to dist/
+AE_MCP_BRIDGE_MODE=mock npm run dev   # run without After Effects
+```
+
+The unit tests use a simulated AE and run on any OS. Before a release, also run the real check with After Effects open:
+
+```bash
+npm run build && npm run test:ae
+```
+
+It connects over MCP exactly like an AI client, builds the demo comp above in a new project (it refuses if you have unsaved changes), exports a frame, and renders 90 frames with progress. That is how the screenshots above were made.
+
+## License
+
+MIT

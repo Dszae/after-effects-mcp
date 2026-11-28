@@ -25,13 +25,43 @@ describe('AEDetector', () => {
     }
   });
 
-  it('should get full system status with fallback and bridgeMode', async () => {
-    const status = await AEDetector.getFullStatus('mock');
-    expect(status.bridgeMode).toBe('mock');
-    expect(status.isAvailable).toBe(true);
+  it('should get full system status with setup warnings', async () => {
+    const status = await AEDetector.getFullStatus('cli');
+    expect(status.bridgeMode).toBe('cli');
     expect(status.platform).toBe(process.platform === 'win32' ? 'win32' : process.platform === 'darwin' ? 'darwin' : 'unsupported');
-    expect(status.project).toBeDefined();
-    expect(status.project.bitsPerChannel).toBe(8);
+    expect(Array.isArray(status.setupWarnings)).toBe(true);
+    if (!status.isAvailable) {
+      expect(status.setupWarnings!.join(' ')).toContain('AE_APP_PATH');
+    }
+  });
+
+  it('should read the scripting file-access preference from AE prefs', () => {
+    vi.spyOn(fs, 'readdirSync').mockReturnValue(['24.1', '24.6', '25.0'] as any);
+    vi.spyOn(fs, 'existsSync').mockImplementation((p: any) => String(p).includes('24.6'));
+    const read = vi.spyOn(fs, 'readFileSync');
+
+    read.mockReturnValue('"Pref_SCRIPTING_FILE_NETWORK_SECURITY" = "1"\n');
+    expect(AEDetector.getScriptingFileAccess(2024)).toBe(true);
+    expect(String(read.mock.calls[0][0])).toContain('Adobe After Effects 24.6 Prefs.txt');
+
+    read.mockReturnValue('"Pref_SCRIPTING_FILE_NETWORK_SECURITY" = "0"\n');
+    expect(AEDetector.getScriptingFileAccess(2024)).toBe(false);
+    expect(AEDetector.getScriptingFileAccess(2023)).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('should resolve the running app bundle on macOS', () => {
+    const originalPlatform = process.platform;
+    const originalExec = AEDetector.execSyncFn;
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    AEDetector.execSyncFn = vi.fn().mockReturnValue(
+      '/Applications/Adobe After Effects 2024/Adobe After Effects 2024.app/Contents/MacOS/After Effects\n' as any
+    );
+
+    expect(AEDetector.getProcessPath(42)).toBe('/Applications/Adobe After Effects 2024/Adobe After Effects 2024.app');
+
+    AEDetector.execSyncFn = originalExec;
+    Object.defineProperty(process, 'platform', { value: originalPlatform });
   });
 
   it('should detect Mac installations when on darwin platform', () => {

@@ -4,7 +4,7 @@ import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { IAEBridge } from './bridge/bridge-interface.js';
 import { ToolRegistry } from './tools/registry.js';
 import { BridgeFactory } from './bridge/factory.js';
-import { BridgeOptions } from './types/index.js';
+import { BridgeOptions, RenderProgressUpdate } from './types/index.js';
 
 export class AfterEffectsMcpServer {
   private server: Server;
@@ -68,15 +68,41 @@ export class AfterEffectsMcpServer {
       };
     });
 
-    this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    this.server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       if (!this.registry) {
         await this.initialize();
       }
 
       const { name, arguments: args } = request.params;
+      const progressToken = request.params._meta?.progressToken;
+      const onProgress =
+        progressToken === undefined
+          ? undefined
+          : (p: RenderProgressUpdate) => {
+              extra
+                .sendNotification({
+                  method: 'notifications/progress',
+                  params: {
+                    progressToken,
+                    progress: p.frame,
+                    total: p.totalFrames,
+                    message: `Rendered frame ${p.frame}/${p.totalFrames} (${p.percentage}%)`
+                  }
+                })
+                .catch(() => undefined);
+            };
 
       try {
-        const result = await this.registry!.executeTool(name, args || {});
+        const result = await this.registry!.executeTool(name, args || {}, { onProgress });
+        if (result && typeof result === 'object' && typeof result.imageBase64 === 'string') {
+          const { imageBase64, ...rest } = result;
+          return {
+            content: [
+              { type: 'image', data: imageBase64, mimeType: 'image/png' },
+              { type: 'text', text: JSON.stringify(rest, null, 2) }
+            ]
+          };
+        }
         return {
           content: [
             {

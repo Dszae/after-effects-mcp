@@ -116,13 +116,35 @@ export function wrapExtendScript(
   options: {
     undoGroupName?: string;
     outputPath?: string;
+    /** If this file exists when AE finally runs the script, the caller gave up: clean up and do nothing. */
+    cancelPath?: string;
+    scriptPath?: string;
   } = {}
 ): string {
   const undoName = options.undoGroupName ? JSON.stringify(options.undoGroupName) : '"MCP Action"';
   const outputPath = options.outputPath ? JSON.stringify(options.outputPath) : 'null';
+  const removeSelf = options.scriptPath ? `try { new File(${JSON.stringify(options.scriptPath)}).remove(); } catch (e) {}` : '';
+  const cancelCheck = options.cancelPath
+    ? `
+    var __ae_cancel = new File(${JSON.stringify(options.cancelPath)});
+    if (__ae_cancel.exists) {
+        __ae_cancel.remove();
+        ${removeSelf}
+        return null;
+    }`
+    : '';
+  // The caller timed out while this script was still running: nobody will read the result.
+  const abandonedCheck = options.cancelPath
+    ? `
+    if (__ae_cancel.exists) {
+        __ae_cancel.remove();
+        ${removeSelf}
+        return __ae_jsonOutput;
+    }`
+    : '';
 
   return `
-(function() {
+(function() {${cancelCheck}
     ${EXTENDSCRIPT_POLYFILLS}
 
     var __ae_result = {
@@ -133,8 +155,14 @@ export function wrapExtendScript(
 
     var __ae_outputPath = ${outputPath};
     var __ae_undoActive = false;
+    var __ae_dialogsSuppressed = false;
 
     try {
+        // Warnings (missing fonts/footage, conversions) would otherwise pop modal dialogs and block AE.
+        if (app && app.beginSuppressDialogs) {
+            app.beginSuppressDialogs();
+            __ae_dialogsSuppressed = true;
+        }
         if (app && app.project && ${undoName} !== null) {
             app.beginUndoGroup(${undoName});
             __ae_undoActive = true;
@@ -159,9 +187,13 @@ export function wrapExtendScript(
         if (__ae_undoActive && app && app.project) {
             app.endUndoGroup();
         }
+        if (__ae_dialogsSuppressed) {
+            app.endSuppressDialogs(false);
+        }
     }
 
     var __ae_jsonOutput = JSON.stringify(__ae_result);
+${abandonedCheck}
 
     if (__ae_outputPath) {
         try {

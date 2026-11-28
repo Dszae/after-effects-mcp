@@ -15,7 +15,10 @@ export async function handleLaunchApp(params: { versionYear?: number }) {
   let target = versions[0];
   if (params.versionYear) {
     const match = versions.find(v => v.year === params.versionYear);
-    if (match) target = match;
+    if (!match) {
+      throw new Error(`After Effects ${params.versionYear} is not installed. Installed: ${versions.map(v => v.versionName).join(', ')}`);
+    }
+    target = match;
   }
 
   const running = AEDetector.isAppRunning();
@@ -28,7 +31,11 @@ export async function handleLaunchApp(params: { versionYear?: number }) {
     };
   }
 
-  const child = spawn(target.appPath, [], { detached: true, stdio: 'ignore' });
+  const child =
+    process.platform === 'darwin'
+      ? spawn('open', ['-a', target.appPath], { detached: true, stdio: 'ignore' })
+      : spawn(target.appPath, [], { detached: true, stdio: 'ignore' });
+  child.on('error', () => undefined); // a failed launch must not crash the server
   child.unref();
 
   return {

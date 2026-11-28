@@ -151,7 +151,10 @@ export interface AESystemStatus {
   activeVersion: string | null;
   isRunning: boolean;
   processId?: number | null;
-  bridgeMode: 'cli' | 'socket' | 'mock';
+  bridgeMode: 'cli' | 'mock';
   platform: 'win32' | 'darwin' | 'unsupported';
-  project: AEProjectInfo;
+  /** "Allow Scripts to Write Files and Access Network" as saved in AE prefs; null when unknown. */
+  scriptingFileAccess?: boolean | null;
+  setupWarnings?: string[];
+  project?: AEProjectInfo;
 }

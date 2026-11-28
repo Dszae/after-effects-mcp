@@ -84,7 +84,7 @@ export const ToolSchemas = {
     compIdentifier: z.union([z.string(), z.number()]).describe('Composition name or ID'),
     name: z.string().optional().describe('Shape layer name'),
     shapeType: z.enum(['rectangle', 'ellipse']).default('rectangle').describe('Geometric shape type'),
-    size: z.tuple([z.number().positive(), z.number().positive()]).describe('Dimensions [Width, Height]'),
+    size: z.array(z.number().positive()).length(2).describe('Dimensions [Width, Height]'),
     fillColor: z.array(z.number().min(0).max(1)).length(3).optional().describe('Fill color [R, G, B] 0-1'),
     strokeColor: z.array(z.number().min(0).max(1)).length(3).optional().describe('Stroke color [R, G, B] 0-1'),
     strokeWidth: z.number().nonnegative().optional().describe('Stroke line width'),
@@ -100,13 +100,13 @@ export const ToolSchemas = {
   ae_create_camera_layer: z.object({
     compIdentifier: z.union([z.string(), z.number()]).describe('Composition name or ID'),
     name: z.string().optional().describe('Camera layer name'),
-    centerPoint: z.tuple([z.number(), z.number()]).optional().describe('Initial center point [X, Y]')
+    centerPoint: z.array(z.number()).length(2).optional().describe('Initial center point [X, Y]')
   }).describe('Create a 3D camera layer'),
 
   ae_create_light_layer: z.object({
     compIdentifier: z.union([z.string(), z.number()]).describe('Composition name or ID'),
     name: z.string().optional().describe('Light layer name'),
-    centerPoint: z.tuple([z.number(), z.number()]).optional().describe('Initial center point [X, Y]')
+    centerPoint: z.array(z.number()).length(2).optional().describe('Initial center point [X, Y]')
   }).describe('Create a 3D light layer'),
 
   ae_create_adjustment_layer: z.object({
@@ -150,7 +150,7 @@ export const ToolSchemas = {
     layerIdentifier: z.union([z.string(), z.number()]).describe('Layer name or index'),
     propertyPath: z.array(z.string()).describe('Property hierarchy, e.g. ["Transform", "Opacity"] or ["Transform", "Position"]'),
     value: z.any().describe('Static property value (number, array, etc.)')
-  }).describe('Set a static value on any layer property'),
+  }).describe('Set a value on any layer property. If the property is already keyframed, a keyframe is set at the current time instead.'),
 
   ae_add_keyframe: z.object({
     compIdentifier: z.union([z.string(), z.number()]).describe('Composition name or ID'),
@@ -194,7 +194,7 @@ export const ToolSchemas = {
     compIdentifier: z.union([z.string(), z.number()]).describe('Composition name or ID'),
     time: z.number().optional().describe('Time in seconds to snapshot (defaults to current time indicator)'),
     outputPath: z.string().describe('Target file path for output PNG image')
-  }).describe('Export a single composition frame as a PNG image for visual inspection or multimodal AI feedback'),
+  }).describe('Export a single composition frame as a PNG and return it as an image so you can see the result'),
 
   ae_render_queue_add: z.object({
     compIdentifier: z.union([z.string(), z.number()]).describe('Composition name or ID'),
@@ -204,23 +204,22 @@ export const ToolSchemas = {
   }).describe('Add a composition to the After Effects Render Queue'),
 
   ae_render_composition: z.object({
-    projectPath: z.string().optional().describe('Path to .aep project file; if omitted, uses active project'),
+    projectPath: z.string().optional().describe('Path to .aep project file; if omitted, renders the saved file of the open project'),
     compName: z.string().describe('Composition name to render'),
-    outputPath: z.string().describe('Output video file path (e.g. "C:/Exports/final.mov")'),
+    outputPath: z.string().describe('Output file path (e.g. "C:/Exports/final.mov"). The output module decides the format, so AE may change the extension; the result has the real path.'),
     startFrame: z.number().int().optional().describe('First frame to render'),
     endFrame: z.number().int().optional().describe('Last frame to render'),
-    renderSettingsTemplate: z.string().optional(),
-    outputModuleTemplate: z.string().optional()
-  }).describe('Execute render using aerender background CLI engine with real-time frame progress tracking'),
+    renderSettingsTemplate: z.string().optional().describe('Render Settings template name (e.g. "Best Settings")'),
+    outputModuleTemplate: z.string().optional().describe('Output Module template name (e.g. "High Quality", "TIFF Sequence with Alpha")')
+  }).describe('Render a composition in the background with aerender, reporting frame progress'),
 
   // Batch
   ae_batch_commands: z.object({
-    undoName: z.string().default('AI Agent Batch Action').describe('Undo history group name'),
     commands: z.array(
       z.object({
         tool: z.string().describe('Tool name to execute, e.g. "ae_create_text_layer"'),
         args: z.record(z.string(), z.any()).describe('Arguments for the tool')
       })
     ).describe('Ordered array of tool calls to execute sequentially')
-  }).describe('Execute multiple After Effects operations atomically in a single undo block')
+  }).describe('Run several tools in order in one call, stopping at the first failure. Each step is its own undo step in After Effects.')
 };

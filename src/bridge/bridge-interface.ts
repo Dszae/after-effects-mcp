@@ -18,7 +18,7 @@ export interface RenderOptions {
 }
 
 export interface IAEBridge {
-  readonly mode: 'cli' | 'socket' | 'mock';
+  readonly mode: 'cli' | 'mock';
   getStatus(): Promise<AESystemStatus>;
   executeScript<T = any>(code: string, options?: ExecuteOptions): Promise<ScriptExecutionResult<T>>;
   render(options: RenderOptions): Promise<{ success: boolean; outputPath: string; totalFramesRendered?: number; logs: string[] }>;

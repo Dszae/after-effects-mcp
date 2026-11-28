@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ToolRegistry } from '../src/tools/registry.js';
 import { MockAEBridge } from '../src/bridge/mock-bridge.js';
+import { AEDetector } from '../src/bridge/detector.js';
 
 describe('ToolRegistry Complete Suite', () => {
   let registry: ToolRegistry;
@@ -30,10 +31,27 @@ describe('ToolRegistry Complete Suite', () => {
       expect(res.bridgeMode).toBe('mock');
     });
 
-    it('ae_launch_app', async () => {
-      const res = await registry.executeTool('ae_launch_app', { versionYear: 2024 });
-      expect(res).toBeDefined();
-      expect(res.success).toBe(true);
+    describe('ae_launch_app', () => {
+      // Stub detection so the test never depends on (or launches) a real After Effects.
+      const ae2024 = { year: 2024, versionName: 'Adobe After Effects 2024', appPath: '/fake/AfterFX.exe' };
+      afterEach(() => vi.restoreAllMocks());
+
+      it('reports an already running After Effects', async () => {
+        vi.spyOn(AEDetector, 'getInstalledVersions').mockReturnValue([ae2024] as any);
+        vi.spyOn(AEDetector, 'isAppRunning').mockReturnValue({ isRunning: true, pid: 1234 } as any);
+        const res = await registry.executeTool('ae_launch_app', { versionYear: 2024 });
+        expect(res).toMatchObject({ success: true, alreadyRunning: true, appPath: '/fake/AfterFX.exe' });
+      });
+
+      it('fails when no After Effects is installed', async () => {
+        vi.spyOn(AEDetector, 'getInstalledVersions').mockReturnValue([]);
+        await expect(registry.executeTool('ae_launch_app', {})).rejects.toThrow('No Adobe After Effects installation found');
+      });
+
+      it('fails when the requested year is not installed', async () => {
+        vi.spyOn(AEDetector, 'getInstalledVersions').mockReturnValue([ae2024] as any);
+        await expect(registry.executeTool('ae_launch_app', { versionYear: 2022 })).rejects.toThrow('After Effects 2022 is not installed');
+      });
     });
 
     it('ae_eval_script', async () => {
@@ -280,20 +298,35 @@ describe('ToolRegistry Complete Suite', () => {
 
   describe('Render & Frame Export', () => {
     it('ae_export_frame', async () => {
-      const fs = await import('node:fs');
-      const vi = (await import('vitest')).vi;
-      vi.spyOn(fs.default, 'existsSync').mockReturnValue(true);
-      vi.spyOn(fs.default, 'readFileSync').mockReturnValue(Buffer.from('fake-png-data') as any);
-
       const res = await registry.executeTool('ae_export_frame', {
         compIdentifier: 'Comp 1',
         time: 2.0,
         outputPath: 'C:/temp/frame.png'
       });
       expect(res.success).toBe(true);
-      expect(res.hasImageBuffer).toBe(true);
-      expect(res.base64Preview).toBeDefined();
+    });
 
+    it('ae_export_frame returns the finished PNG as an image', async () => {
+      const fs = (await import('node:fs')).default;
+      const { vi } = await import('vitest');
+      const { ToolRegistry } = await import('../src/tools/registry.js');
+      const iend = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+      const png = Buffer.concat([Buffer.from('\x89PNG-body'), iend]);
+      let reads = 0;
+      vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+      // first read sees a half-written file
+      vi.spyOn(fs, 'readFileSync').mockImplementation(() => (++reads === 1 ? png.subarray(0, 5) : png) as any);
+      const fakeCli: any = {
+        mode: 'cli',
+        executeScript: async () => ({ success: true, data: { success: true, outputPath: 'C:/temp/frame.png' }, bridge: 'cli' })
+      };
+
+      const res = await new ToolRegistry(fakeCli).executeTool('ae_export_frame', {
+        compIdentifier: 'Comp 1',
+        outputPath: 'C:/temp/frame.png'
+      });
+      expect(res.imageBase64).toBe(png.toString('base64'));
+      expect(reads).toBeGreaterThan(1);
       vi.restoreAllMocks();
     });
 
