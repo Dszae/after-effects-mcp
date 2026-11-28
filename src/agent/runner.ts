@@ -9,12 +9,28 @@ function splitImage(result: any): { data: any; image?: string } {
   return { data: result ?? null };
 }
 
+/** A picture the user attached to the prompt, as base64. */
+export interface PromptImage {
+  path: string;
+  mediaType: string;
+  data: string;
+}
+
+/** The prompt and its image as Anthropic message content; Claude Code's stream-json input takes the same shape. */
+export function anthropicContent(prompt: string, image?: PromptImage): any {
+  // Claude reads images best when they come before the text.
+  return image
+    ? [{ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } }, { type: 'text', text: prompt }]
+    : prompt;
+}
+
 export interface AgentRunOptions {
   apiKey?: string;
   provider?: 'openai' | 'anthropic' | 'gemini';
   model?: string;
   systemPrompt?: string;
   maxTurns?: number;
+  image?: PromptImage;
   onStep?: (step: { type: 'thought' | 'tool_call' | 'tool_result' | 'answer'; content: any }) => void;
 }
 
@@ -51,11 +67,11 @@ Always plan your motion hierarchy:
     const maxTurns = options.maxTurns || 10;
 
     if (provider === 'openai') {
-      return await this.runOpenAI(prompt, apiKey, options.model || 'gpt-4o', systemPrompt, tools, steps, maxTurns, options.onStep);
+      return await this.runOpenAI(prompt, apiKey, options.model || 'gpt-4o', systemPrompt, tools, steps, maxTurns, options.onStep, options.image);
     } else if (provider === 'anthropic') {
-      return await this.runAnthropic(prompt, apiKey, options.model || 'claude-sonnet-5-5', systemPrompt, tools, steps, maxTurns, options.onStep);
+      return await this.runAnthropic(prompt, apiKey, options.model || 'claude-sonnet-5-5', systemPrompt, tools, steps, maxTurns, options.onStep, options.image);
     } else {
-      return await this.runGemini(prompt, apiKey, options.model || 'gemini-2.5-pro', systemPrompt, tools, steps, maxTurns, options.onStep);
+      return await this.runGemini(prompt, apiKey, options.model || 'gemini-2.5-pro', systemPrompt, tools, steps, maxTurns, options.onStep, options.image);
     }
   }
 
@@ -81,7 +97,8 @@ Always plan your motion hierarchy:
     tools: any[],
     steps: any[],
     maxTurns: number,
-    onStep?: (step: any) => void
+    onStep?: (step: any) => void,
+    image?: PromptImage
   ): Promise<{ finalResponse: string; steps: any[] }> {
     const formattedTools = tools.map((t) => ({
       type: 'function',
@@ -94,7 +111,12 @@ Always plan your motion hierarchy:
 
     const messages: any[] = [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: prompt }
+      {
+        role: 'user',
+        content: image
+          ? [{ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${image.data}` } }, { type: 'text', text: prompt }]
+          : prompt
+      }
     ];
 
     for (let turn = 0; turn < maxTurns; turn++) {
@@ -172,7 +194,8 @@ Always plan your motion hierarchy:
     tools: any[],
     steps: any[],
     maxTurns: number,
-    onStep?: (step: any) => void
+    onStep?: (step: any) => void,
+    image?: PromptImage
   ): Promise<{ finalResponse: string; steps: any[] }> {
     const formattedTools = tools.map((t) => ({
       name: t.name,
@@ -180,7 +203,7 @@ Always plan your motion hierarchy:
       input_schema: t.inputSchema
     }));
 
-    const messages: any[] = [{ role: 'user', content: prompt }];
+    const messages: any[] = [{ role: 'user', content: anthropicContent(prompt, image) }];
 
     for (let turn = 0; turn < maxTurns; turn++) {
       const resp = await fetch('https://api.anthropic.com/v1/messages', {
@@ -265,7 +288,8 @@ Always plan your motion hierarchy:
     tools: any[],
     steps: any[],
     maxTurns: number,
-    onStep?: (step: any) => void
+    onStep?: (step: any) => void,
+    image?: PromptImage
   ): Promise<{ finalResponse: string; steps: any[] }> {
     // Standard Gemini function calling REST API
     const functionDeclarations = tools.map((t) => ({
@@ -274,7 +298,9 @@ Always plan your motion hierarchy:
       parametersJsonSchema: t.inputSchema
     }));
 
-    const contents: any[] = [{ role: 'user', parts: [{ text: prompt }] }];
+    const contents: any[] = [
+      { role: 'user', parts: [...(image ? [{ inline_data: { mime_type: image.mediaType, data: image.data } }] : []), { text: prompt }] }
+    ];
 
     for (let turn = 0; turn < maxTurns; turn++) {
       // Key goes in a header, not the URL, so it never lands in proxy or error logs.

@@ -6,6 +6,7 @@
  *   <id>.log       one line per step, appended here
  *   <id>.out       written once at the end: "OK", "ERROR" or "STOPPED" on line 1, then the answer or error
  *   <id>.stop      created by the panel's Stop button
+ *   <id>.image.<ext>  the panel's copy of an attached image (named in the job's "image"); the panel deletes it
  * Only the job id goes on the command line: After Effects mangles non-ASCII characters there.
  */
 import fs from 'node:fs';
@@ -14,7 +15,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { BridgeFactory } from '../bridge/factory.js';
 import { ToolRegistry } from '../tools/registry.js';
-import { AEAgentRunner } from './runner.js';
+import { AEAgentRunner, type PromptImage } from './runner.js';
 import { SIGN_IN_ENGINES, STOPPED, runEngine, type SignInEngine } from './engines.js';
 
 export const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -22,6 +23,9 @@ export const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_TURNS = 40;
 const API_PROVIDERS = ['anthropic', 'openai', 'gemini'] as const;
 const isSignInEngine = (p: string): p is SignInEngine => (SIGN_IN_ENGINES as readonly string[]).includes(p);
+const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+// Anthropic takes at most 5 MB per image, and base64 makes a file a third bigger.
+const MAX_IMAGE_BYTES = 3.75 * 1024 * 1024;
 
 const JobSchema = z
   .object({
@@ -35,7 +39,8 @@ const JobSchema = z
       .transform(v => v || undefined)
       // It becomes a CLI argument: a value starting with "-" would read as a flag.
       .refine(v => v === undefined || /^[A-Za-z0-9][\w.:/@-]{0,99}$/.test(v), 'That model name is not valid.'),
-    context: z.string().optional()
+    context: z.string().optional(),
+    image: z.string().optional()
   })
   .refine(job => isSignInEngine(job.provider) || !!job.apiKey, { message: 'Add your API key in the Settings tab.' });
 type Job = z.infer<typeof JobSchema>;
@@ -92,9 +97,18 @@ function buildPrompt(job: Job): string {
   const notes = [
     "You are working inside the user's After Effects through the AE Agent panel.",
     'Work in the project that is open. Do not create, open or close projects unless the user asks.',
-    job.context ? `What the user has open right now: ${job.context}` : ''
+    job.context ? `What the user has open right now: ${job.context}` : '',
+    job.image ? 'The user attached an image with this task. Use it as the reference for what they want.' : ''
   ].filter(Boolean);
   return `${notes.join('\n')}\n\nTask: ${job.prompt}`;
+}
+
+function loadImage(file: string): PromptImage {
+  const mediaType = IMAGE_TYPES[path.extname(file).toLowerCase()];
+  if (!mediaType) throw new Error('The image must be a PNG, JPG, WebP or GIF file.');
+  const bytes = fs.readFileSync(file);
+  if (bytes.length > MAX_IMAGE_BYTES) throw new Error('The image is over 3.75 MB. Attach a smaller or more compressed one.');
+  return { path: file, mediaType, data: bytes.toString('base64') };
 }
 
 async function createRunner(): Promise<Runner> {
@@ -128,6 +142,7 @@ export async function runPanelJob(
     const parsed = JobSchema.safeParse(JSON.parse(raw));
     if (!parsed.success) throw new Error(parsed.error.issues[0].message);
     const job = parsed.data;
+    const image = job.image ? loadImage(job.image) : undefined;
 
     const stopRequested = () => fs.existsSync(stopFile);
     const logStep = (step: { type: string; content: any }) => {
@@ -144,6 +159,7 @@ export async function runPanelJob(
       answer = await (options.runEngine ?? runEngine)(job.provider, {
         prompt: buildPrompt(job),
         model: job.model,
+        image,
         onStep: logStep,
         shouldStop: stopRequested
       });
@@ -153,6 +169,7 @@ export async function runPanelJob(
         provider: job.provider,
         apiKey: job.apiKey,
         model: job.model,
+        image,
         maxTurns: MAX_TURNS,
         onStep: step => {
           // Throwing here ends the run before the next tool call.

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { describeToolCall, friendlyError, plainText, runPanelJob, panelJobsDir } from '../src/agent/panel-job.js';
 import { renderPanel, toCommandPath, panelFolders, PANEL_FILE } from '../src/agent/panel-install.js';
+import { pngFromAppleScript, saveClipboardImage } from '../src/agent/clipboard-image.js';
 
 const TEMPLATE = fs.readFileSync(path.join(__dirname, '..', 'panel', PANEL_FILE), 'utf8');
 
@@ -44,6 +45,32 @@ describe('panel job runner', () => {
     expect(seen.prompt).toContain('Task: Add a title "Hi" ✨');
     expect(seen.prompt).toContain('What the user has open right now: Active composition "Main".');
     expect(seen.options).toMatchObject({ provider: 'anthropic', apiKey: 'sk-test', model: undefined, maxTurns: 40 });
+  });
+
+  it('reads an attached image and passes it with the prompt', async () => {
+    const png = path.join(dir, `${id}.image.png`);
+    fs.writeFileSync(png, Buffer.from('fake png'));
+    writeJob({ ...job, image: png });
+    let seen: any;
+    await runPanelJob(id, {
+      dir,
+      createRunner: async () => ({ run: async (prompt, options) => ((seen = { prompt, options }), { finalResponse: 'ok', steps: [] }) })
+    });
+    expect(seen.options.image).toEqual({ path: png, mediaType: 'image/png', data: Buffer.from('fake png').toString('base64') });
+    expect(seen.prompt).toContain('attached an image');
+    expect(fs.existsSync(png)).toBe(true); // the panel's copy; the panel deletes it
+  });
+
+  it('refuses an image that is not a picture or too big', async () => {
+    const run = async (name: string, bytes: number) => {
+      const img = path.join(dir, name);
+      fs.writeFileSync(img, Buffer.alloc(bytes));
+      writeJob({ ...job, image: img });
+      await runPanelJob(id, { dir, createRunner: async () => { throw new Error('should not start'); } });
+      return fs.readFileSync(file('.out'), 'utf8');
+    };
+    expect(await run('notes.txt', 10)).toBe('ERROR\nThe image must be a PNG, JPG, WebP or GIF file.');
+    expect(await run('huge.jpg', 4 * 1024 * 1024)).toBe('ERROR\nThe image is over 3.75 MB. Attach a smaller or more compressed one.');
   });
 
   it('reports a missing API key without calling the provider', async () => {
@@ -128,6 +155,18 @@ describe('panel text helpers', () => {
 
   it('strips Markdown from the answer', () => {
     expect(plainText('## Done\nMade **Title** with `wiggle(2, 30)`.')).toBe('Done\nMade Title with wiggle(2, 30).');
+  });
+});
+
+describe('pasting a clipboard image', () => {
+  it('reads the PNG osascript prints, and nothing else', () => {
+    expect(pngFromAppleScript('«data PNGf89504E47»\n')).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    expect(pngFromAppleScript('')).toBeUndefined();
+    expect(pngFromAppleScript('«data TIFF4D4D»')).toBeUndefined();
+  });
+
+  it('says where pasting works', () => {
+    expect(() => saveClipboardImage('/tmp/x.png', 'linux')).toThrow('Windows and macOS');
   });
 });
 

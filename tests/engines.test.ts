@@ -8,6 +8,7 @@ import { withoutAgentSessionEnv } from '../src/bridge/session-env.js';
 import { runPanelJob } from '../src/agent/panel-job.js';
 
 const SERVER = { command: 'C:/Program Files/nodejs/node.exe', args: ['C:/ae mcp/dist/index.js'], env: { AE_MCP_BRIDGE_MODE: 'auto' } };
+const IMAGE = { path: 'C:/jobs/1-2.image.png', mediaType: 'image/png', data: 'iVBO' };
 
 let dir: string;
 beforeEach(() => {
@@ -49,6 +50,7 @@ describe('Claude Code engine', () => {
   it('locks Claude Code down to the After Effects tools', () => {
     const args = claudeArgs(SERVER, 'sonnet');
     expect(args).toEqual(expect.arrayContaining(['-p', '--restricted', '--strict-mcp-config', '--no-session-persistence']));
+    expect(args[args.indexOf('--input-format') + 1]).toBe('stream-json');
     expect(args[args.indexOf('--tools') + 1]).toBe('');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__after-effects');
     expect(args[args.indexOf('--permission-mode') + 1]).toBe('dontAsk');
@@ -72,8 +74,23 @@ describe('Claude Code engine', () => {
       { type: 'tool_call', content: { name: 'ae_create_text_layer', args: { name: 'Title' } } },
       { type: 'tool_result', content: { name: 'ae_create_text_layer', result: { error: 'Comp not found' } } }
     ]);
-    expect(recorded().input).toBe('Add a title "Hi" ✨'); // the prompt goes in on stdin, never on the command line
+    // The prompt goes in on stdin, never on the command line.
+    expect(JSON.parse(recorded().input)).toEqual({ type: 'user', message: { role: 'user', content: 'Add a title "Hi" ✨' } });
     expect(recorded().argv).toContain('--restricted');
+  });
+
+  it('sends an attached image ahead of the prompt', async () => {
+    const { promise } = runWith(
+      'claude-code',
+      `process.stdin.on('data', d => input += d).on('end', () => { save(); out({ type: 'result', subtype: 'success', is_error: false, result: 'ok' }); });`,
+      { image: IMAGE }
+    );
+    await expect(promise).resolves.toBe('ok');
+    expect(recorded().argv.join(' ')).toContain('--input-format stream-json');
+    expect(JSON.parse(recorded().input).message.content).toEqual([
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBO' } },
+      { type: 'text', text: 'Add a title "Hi" ✨' }
+    ]);
   });
 
   it('explains a missing sign-in', async () => {
@@ -109,6 +126,12 @@ describe('Codex engine', () => {
     expect(overrides).toContain('mcp_servers.after-effects.env={ AE_MCP_BRIDGE_MODE = "auto" }');
     expect(overrides).toContain('mcp_servers.after-effects.default_tools_approval_mode="approve"');
     expect(args.slice(-3)).toEqual(['-m', 'gpt-5', '-']);
+  });
+
+  it('attaches an image where its multi-value flag cannot swallow the stdin "-"', () => {
+    const args = codexArgs(SERVER, undefined, IMAGE.path);
+    expect(args.slice(0, 4)).toEqual(['exec', '--image', IMAGE.path, '--json']);
+    expect(args.at(-1)).toBe('-');
   });
 
   it('reads MCP tool calls and the final message from the JSON events', async () => {
@@ -182,6 +205,15 @@ setTimeout(() => {}, 60000);
     expect(log.find(m => m.method === 'session/prompt').params.prompt[0].text).toBe('Add a title "Hi" ✨');
     expect(steps[0]).toEqual({ type: 'tool_call', content: { name: 'ae_create_text_layer', args: { toolSummary: 'Title layer' } } });
     expect(steps[1].content.result.error).toMatch(/^Blocked/);
+  });
+
+  it('sends an attached image as an ACP image block', async () => {
+    const { promise } = runWith('antigravity', acpAgent, { image: IMAGE });
+    await expect(promise).resolves.toBe('Added the title.');
+    expect(recorded().log.find((m: any) => m.method === 'session/prompt').params.prompt).toEqual([
+      { type: 'image', mimeType: 'image/png', data: 'iVBO' },
+      { type: 'text', text: 'Add a title "Hi" ✨' }
+    ]);
   });
 
   it('lists the available models when the chosen one is unknown', async () => {

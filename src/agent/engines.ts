@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentRunOptions } from './runner.js';
+import { anthropicContent, type AgentRunOptions, type PromptImage } from './runner.js';
 import { augmentedEnv, findExecutable, killTree, readInstallPath, resolveLaunch, startCli, type Launch } from './engine-process.js';
 
 export const SIGN_IN_ENGINES = ['claude-code', 'codex', 'antigravity'] as const;
@@ -23,6 +23,7 @@ type Step = Parameters<NonNullable<AgentRunOptions['onStep']>>[0];
 export interface EngineRun {
   prompt: string;
   model?: string;
+  image?: PromptImage;
   onStep: (step: Step) => void;
   shouldStop: () => boolean;
   // For tests: start this instead of looking the CLI up, in this folder, with this environment.
@@ -129,6 +130,7 @@ async function runLines(
 export function claudeArgs(server: McpServer, model?: string): string[] {
   return [
     '-p',
+    '--input-format', 'stream-json', // so the prompt can carry an image
     '--output-format', 'stream-json',
     '--verbose', // stream-json requires it
     '--restricted', // no command-running tools, and none of the user's hooks or settings
@@ -164,8 +166,9 @@ async function runClaude(launch: Launch, run: EngineRun, env: NodeJS.ProcessEnv,
       final = { text: String(event.result ?? ''), isError: !!event.is_error || event.subtype !== 'success', subtype: event.subtype };
     }
   };
+  const input = JSON.stringify({ type: 'user', message: { role: 'user', content: anthropicContent(run.prompt, run.image) } }) + '\n';
   const { code, stderr, stopped } = await runLines(launch, claudeArgs(afterEffectsServer(), run.model), {
-    cwd, env, input: run.prompt, onLine, shouldStop: run.shouldStop
+    cwd, env, input, onLine, shouldStop: run.shouldStop
   });
   if (stopped) throw new Error(STOPPED);
   if (final && !final.isError) return final.text;
@@ -175,12 +178,15 @@ async function runClaude(launch: Launch, run: EngineRun, env: NodeJS.ProcessEnv,
 
 // ---------- Codex ----------
 
-export function codexArgs(server: McpServer, model?: string): string[] {
+export function codexArgs(server: McpServer, model?: string, imagePath?: string): string[] {
   const key = `mcp_servers.${SERVER}`;
   const toml = (s: string) => JSON.stringify(s); // JSON string escapes are valid TOML basic strings
   const env = Object.entries(server.env).map(([k, v]) => `${k} = ${toml(v)}`).join(', ');
   return [
-    'exec', '--json', '--skip-git-repo-check',
+    'exec',
+    // --image takes several values, so it goes before a flag, where it stops, not before the final "-".
+    ...(imagePath ? ['--image', imagePath] : []),
+    '--json', '--skip-git-repo-check',
     '--sandbox', 'read-only',
     '-c', `${key}.command=${toml(server.command)}`,
     '-c', `${key}.args=[${server.args.map(toml).join(', ')}]`,
@@ -220,7 +226,7 @@ async function runCodex(launch: Launch, run: EngineRun, env: NodeJS.ProcessEnv, 
       failure = event.message || 'Codex reported an error.';
     }
   };
-  const { code, stderr, stopped } = await runLines(launch, codexArgs(afterEffectsServer(), run.model), {
+  const { code, stderr, stopped } = await runLines(launch, codexArgs(afterEffectsServer(), run.model, run.image?.path), {
     cwd, env, input: run.prompt, onLine, shouldStop: run.shouldStop
   });
   if (stopped) throw new Error(STOPPED);
@@ -306,7 +312,8 @@ async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.Proces
           throw new Error(`${err.message}${ids ? `. Available: ${ids}` : ''}`);
         });
       }
-      return request('session/prompt', { sessionId, prompt: [{ type: 'text', text: run.prompt }] });
+      const image = run.image ? [{ type: 'image', mimeType: run.image.mediaType, data: run.image.data }] : [];
+      return request('session/prompt', { sessionId, prompt: [...image, { type: 'text', text: run.prompt }] });
     })();
     const result = await Promise.race([work, exitedEarly]);
     if (stopped || result?.stopReason === 'cancelled') throw new Error(STOPPED);
