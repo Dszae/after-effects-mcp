@@ -1,5 +1,5 @@
 {
-  "name": "@antigravity/after-effects-mcp",
+  "name": "after-effects-mcp",
   "version": "1.0.0",
   "description": "Enterprise-grade Model Context Protocol (MCP) server for Adobe After Effects automation across AI agents (Claude, Cursor, Antigravity) and LLMs",
   "type": "module",
@@ -9,6 +9,14 @@
     "after-effects-mcp": "./dist/index.js",
     "ae-agent": "./dist/agent/cli.js"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Dszae/after-effects-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Dszae/after-effects-mcp/issues"
+  },
+  "homepage": "https://github.com/Dszae/after-effects-mcp#readme",
   "scripts": {
     "build": "tsc",
     "watch": "tsc --watch",
@@ -31,7 +39,7 @@
     "antigravity",
     "extendscript"
   ],
-  "author": "Antigravity Engineering",
+  "author": "Dszae",
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

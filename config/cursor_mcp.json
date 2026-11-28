@@ -2,7 +2,7 @@
   "mcpServers": {
     "after-effects": {
       "command": "node",
-      "args": ["C:/Users/DIPESH/.gemini/antigravity/scratch/after-effects-mcp/dist/index.js"],
+      "args": ["<PATH_TO_AFTER_EFFECTS_MCP>/dist/index.js"],
       "env": {
         "AE_MCP_BRIDGE_MODE": "auto"
       }

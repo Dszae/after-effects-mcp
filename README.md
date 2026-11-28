@@ -51,14 +51,18 @@
 ## 📦 Installation & Setup
 
 ```bash
-# Clone or navigate to the project directory
-cd C:/Users/DIPESH/.gemini/antigravity/scratch/after-effects-mcp
+# 1. Clone the repository
+git clone https://github.com/Dszae/after-effects-mcp.git
+cd after-effects-mcp
 
-# Install dependencies and build
+# 2. Install dependencies and compile
 npm install
 npm run build
 
-# Run test suite and verify 100% coverage
+# 3. (Recommended) Link globally so `after-effects-mcp` and `ae-agent` commands work everywhere
+npm link
+
+# 4. Run automated test suite (89 tests, 100% verified)
 npm test
 ```
 
@@ -67,14 +71,16 @@ npm test
 ## 🔌 Connecting to AI Agents
 
 ### 1. Claude Desktop
-Add to your `claude_desktop_config.json` (`%APPDATA%\Claude\claude_desktop_config.json` on Windows):
+Add the server to your `claude_desktop_config.json`:
+- **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 
 ```json
 {
   "mcpServers": {
     "after-effects": {
       "command": "node",
-      "args": ["C:/Users/DIPESH/.gemini/antigravity/scratch/after-effects-mcp/dist/index.js"],
+      "args": ["/ABSOLUTE/PATH/TO/after-effects-mcp/dist/index.js"],
       "env": {
         "AE_MCP_BRIDGE_MODE": "auto"
       }
@@ -82,48 +88,53 @@ Add to your `claude_desktop_config.json` (`%APPDATA%\Claude\claude_desktop_confi
   }
 }
 ```
+*(If you ran `npm link`, you can simply set `"command": "after-effects-mcp"` and omit `args`).*
 
 ### 2. Cursor
-In Cursor Settings -> Features -> MCP -> Add New MCP Server:
+In **Cursor Settings** → **Features** → **MCP** → **Add New MCP Server**:
 - **Name**: `after-effects`
 - **Type**: `command`
-- **Command**: `node C:/Users/DIPESH/.gemini/antigravity/scratch/after-effects-mcp/dist/index.js`
+- **Command**: `after-effects-mcp` *(or `node /ABSOLUTE/PATH/TO/after-effects-mcp/dist/index.js`)*
 
-Or create `.cursor/mcp.json` in your workspace:
+Or create `.cursor/mcp.json` in your project root:
 ```json
 {
   "mcpServers": {
     "after-effects": {
       "command": "node",
-      "args": ["C:/Users/DIPESH/.gemini/antigravity/scratch/after-effects-mcp/dist/index.js"]
+      "args": ["/ABSOLUTE/PATH/TO/after-effects-mcp/dist/index.js"]
     }
   }
 }
 ```
 
 ### 3. Claude Code & Antigravity
-Run in your terminal:
+Run directly in your terminal:
 ```bash
-claude mcp add after-effects node C:/Users/DIPESH/.gemini/antigravity/scratch/after-effects-mcp/dist/index.js
+# If globally linked with `npm link`:
+claude mcp add after-effects after-effects-mcp
+
+# Or using absolute path:
+claude mcp add after-effects node /ABSOLUTE/PATH/TO/after-effects-mcp/dist/index.js
 ```
 
 ---
 
 ## 🤖 Using with LLM API Keys (`ae-agent` CLI)
 
-If you don't have an agent IDE open, you can run prompts directly from the CLI using OpenAI, Anthropic, or Gemini:
+If you don't use Claude Desktop or Cursor, you can run prompts directly from any terminal using OpenAI, Anthropic, or Gemini:
 
 ```bash
 # Set your API key in environment or .env file
 export OPENAI_API_KEY="sk-..."
-# or ANTHROPIC_API_KEY="sk-ant-..."
-# or GEMINI_API_KEY="AIza..."
+# or export ANTHROPIC_API_KEY="sk-ant-..."
+# or export GEMINI_API_KEY="AIza..."
 
-# Execute motion design prompts
-node dist/agent/cli.js "Create a 1080x1920 30fps comp called ShortsReel, add a dark background solid, and add a centered glowing white title 'Future of Motion'"
+# Execute motion design prompts directly
+ae-agent "Create a 1080x1920 60fps comp called ShortsReel, add a dark background solid, and add a centered glowing white title 'Future of Motion'"
 
 # Specify provider or model
-node dist/agent/cli.js "Add a camera with depth of field and a keyframe entrance animation" --provider anthropic --model claude-3-5-sonnet-latest
+ae-agent "Add a 3D orbit camera and a bounce entrance animation" --provider anthropic --model claude-3-5-sonnet-latest
 ```
 
 ---
