@@ -84,9 +84,11 @@ export class AEDetector {
   public static isAppRunning(): { isRunning: boolean; pid: number | null } {
     try {
       if (process.platform === 'win32') {
+        // windowsHide: a console-less caller (the AE panel's agent) would otherwise flash a window.
         const output = this.execSyncFn('tasklist /FI "IMAGENAME eq AfterFX.exe" /FO CSV /NH', {
           encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'ignore']
+          stdio: ['ignore', 'pipe', 'ignore'],
+          windowsHide: true
         });
         if (output && output.toLowerCase().includes('afterfx.exe')) {
           const match = output.match(/"AfterFX\.exe","(\d+)"/i);
@@ -116,7 +118,8 @@ export class AEDetector {
       if (process.platform === 'win32') {
         const out = this.execSyncFn(`powershell -NoProfile -NonInteractive -Command "(Get-Process -Id ${pid}).Path"`, {
           encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'ignore']
+          stdio: ['ignore', 'pipe', 'ignore'],
+          windowsHide: true
         }).trim();
         return out || null;
       }

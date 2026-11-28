@@ -34,6 +34,7 @@ Captured from After Effects 2024 right after the agent's run (cropped to the rel
 - **Effects:** add any effect by match name or display name, set its parameters, remove it.
 - **Output:** export a frame as an image for the AI to look at, add to the Render Queue, or render in the background with `aerender` and live frame progress.
 - **Escape hatch:** run any ExtendScript with `ae_eval_script`.
+- **Or skip the AI client:** type prompts straight into the **AE Agent** panel inside After Effects ([below](#use-it-inside-after-effects-ae-agent-panel)).
 
 ## Built to be safe in an editor's project
 
@@ -169,6 +170,23 @@ With several After Effects versions installed, commands go to the version that i
 |---|---|
 | `ae_batch_commands` | Run several tools in order in one call, stopping at the first failure. Each step is its own undo step. |
 
+## Use it inside After Effects (AE Agent panel)
+
+A dockable panel where you type what you want and the agent does it in the open project, with your own API key (Anthropic, OpenAI or Google Gemini).
+
+1. Install as above (`npm install`, `npm run build`).
+2. Run `npm run install-panel`. It copies the panel into each After Effects version's user `ScriptUI Panels` folder (no admin rights needed).
+3. Restart After Effects and open **Window > AE Agent.jsx**. Dock it wherever you like.
+4. In its **Settings** tab, pick a provider and paste your API key.
+5. In the **Agent** tab, type a request and press **Run** (or Ctrl+Enter / Cmd+Enter).
+
+- **Tell it my active comp and selected layers** (on by default) lets you say things like *"make the selected layers bounce in one after another"*.
+- **Steps** lists each action as it happens; **Result** shows the agent's summary or the error.
+- **Stop** halts it before its next action. Every action is its own undo step.
+- After Effects stays usable while the agent works: it runs in a background Node.js process.
+- Each provider's key is stored in After Effects' preferences on your computer and is sent only to that provider. Requests are billed to your key.
+- Run `npm run install-panel` again if you move this folder or reinstall Node.js.
+
 ## Standalone agent CLI (`ae-agent`)
 
 Run prompts from a terminal with your own API key, without an MCP client:
@@ -194,6 +212,9 @@ Defaults: `claude-sonnet-5-5`, `gpt-4o`, `gemini-2.5-pro`. Pass `--model` to use
 | A render's file has a different extension | The output module template decides the format (the default is often H.264 `.mp4`). Pass `outputModuleTemplate`; the result shows the real path. |
 | A long render is cut off by your AI client | Some clients cap how long one tool call may run. Raise the client's MCP tool timeout, render a shorter frame range, or use `ae_render_queue_add` and render from After Effects. |
 | *"The open project has unsaved changes"* | Working as intended. Save (`ae_save_project`) or discard (`ae_close_project` with `saveChanges: false`) first. |
+| AE Agent is not in the Window menu | Restart After Effects after `npm run install-panel`. If the installer found no settings folder, open and quit After Effects once, then run it again. |
+| AE Agent: *"Could not start the agent"* or *"The agent did not start"* | Run `npm run install-panel` again (Node.js or this folder moved), then restart After Effects. |
+| `install-panel` says the path has non-English characters | After Effects can't start programs from such paths on Windows unless Windows has a short name for them. Move this folder to a plain path such as `C:fter-effects-mcp`. |
 
 ## How it works
 
