@@ -1,13 +1,35 @@
-# @antigravity/after-effects-mcp
+# after-effects-mcp
+
+<p align="center">
+  <img src="assets/hero-banner.png" alt="After Effects MCP Banner" width="100%" />
+</p>
 
 > **Enterprise-Grade Model Context Protocol (MCP) Server for Adobe After Effects Automation**  
 > Control After Effects directly from AI agents (**Claude Code**, **Antigravity**, **Cursor**, **Windsurf**, **Claude Desktop**) or directly using LLM API keys (**OpenAI**, **Anthropic**, **Gemini**).
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
-[![Tests](https://img.shields.io/badge/tests-89%2F89%20passed-success.svg)]()
-[![Coverage](https://img.shields.io/badge/coverage-94.5%25%20lines-success.svg)]()
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)]()
-[![License](https://img.shields.io/badge/license-MIT-green.svg)]()
+<p align="center">
+  <a href="https://github.com/Dszae/after-effects-mcp/actions"><img src="https://github.com/Dszae/after-effects-mcp/actions/workflows/ci.yml/badge.svg" alt="CI Build" /></a>
+  <a href="https://github.com/Dszae/after-effects-mcp"><img src="https://img.shields.io/badge/tests-89%2F89%20passed-success.svg" alt="Tests" /></a>
+  <a href="https://github.com/Dszae/after-effects-mcp"><img src="https://img.shields.io/badge/coverage-94.5%25%20lines-success.svg" alt="Coverage" /></a>
+  <a href="https://github.com/Dszae/after-effects-mcp"><img src="https://img.shields.io/badge/TypeScript-5.7-blue.svg" alt="TypeScript" /></a>
+  <a href="https://github.com/Dszae/after-effects-mcp"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License" /></a>
+</p>
+
+---
+
+## 🎬 Live Agent Execution Demo
+
+<p align="center">
+  <img src="assets/demo.gif" alt="After Effects AI MCP Server Demo" width="100%" />
+</p>
+
+---
+
+## 🖥️ Visual Showcase & UI Layout
+
+<p align="center">
+  <img src="assets/screenshot-showcase.png" alt="After Effects MCP Showcase" width="100%" />
+</p>
 
 ---
 
