@@ -13,10 +13,14 @@
     var JOBS_DIR = "__JOBS_DIR__";
 
     var SETTINGS = "AE Agent";
+    // The first three use an app the user is signed in to (their own subscription); the rest need an API key.
     var PROVIDERS = [
-        { id: "anthropic", label: "Anthropic (Claude)" },
-        { id: "openai", label: "OpenAI" },
-        { id: "gemini", label: "Google Gemini" }
+        { id: "claude-code", label: "Claude (your Claude Code sign-in)", app: "Claude Code", command: "claude" },
+        { id: "codex", label: "ChatGPT (your Codex sign-in)", app: "Codex", command: "codex" },
+        { id: "antigravity", label: "Antigravity (your Google sign-in)", app: "Antigravity", command: "agy" },
+        { id: "anthropic", label: "Anthropic API key" },
+        { id: "openai", label: "OpenAI API key" },
+        { id: "gemini", label: "Google Gemini API key" }
     ];
     var POLL_MS = 500;
     var START_TIMEOUT_MS = 20000;
@@ -158,29 +162,49 @@
     var resultBox = agentTab.add("edittext", undefined, "", { multiline: true, readonly: true, scrolling: true });
     resultBox.preferredSize = [280, 90];
 
-    settingsTab.add("statictext", undefined, "Provider");
+    settingsTab.add("statictext", undefined, "AI to use");
     var labels = [];
     for (var p = 0; p < PROVIDERS.length; p++) labels.push(PROVIDERS[p].label);
     var providerList = settingsTab.add("dropdownlist", undefined, labels);
-    settingsTab.add("statictext", undefined, "API key");
+    var keyLabel = settingsTab.add("statictext", undefined, "API key");
     var keyBox = settingsTab.add("edittext", undefined, "", { noecho: true });
     settingsTab.add("statictext", undefined, "Model (leave blank for the default)");
     var modelBox = settingsTab.add("edittext", undefined, "");
-    var note = settingsTab.add("statictext", undefined,
-        "Each provider's key is saved in After Effects' preferences on this computer and sent only to that provider.\n\n" +
-        "Needs Preferences > Scripting & Expressions > Allow Scripts to Write Files and Access Network.",
-        { multiline: true });
-    note.preferredSize = [280, 96];
+    var note = settingsTab.add("statictext", undefined, "", { multiline: true });
+    note.preferredSize = [280, 165];
 
     // ---------- settings ----------
 
-    var shownProvider = getSetting("provider", "anthropic");
+    var shownProvider = getSetting("provider", "claude-code");
     var shownIndex = 0;
     for (var i = 0; i < PROVIDERS.length; i++) if (PROVIDERS[i].id === shownProvider) shownIndex = i;
     shownProvider = PROVIDERS[shownIndex].id;
     providerList.selection = shownIndex;
     keyBox.text = getSetting("apiKey_" + shownProvider, "");
     modelBox.text = getSetting("model_" + shownProvider, "");
+
+    function providerInfo() {
+        for (var i = 0; i < PROVIDERS.length; i++) if (PROVIDERS[i].id === shownProvider) return PROVIDERS[i];
+        return PROVIDERS[0];
+    }
+
+    /** Sign-in apps need no key; show how to set them up instead. */
+    function showProviderHelp() {
+        var info = providerInfo();
+        keyBox.enabled = keyLabel.enabled = !info.app;
+        var pref = "\n\nAlso needs Preferences > Scripting & Expressions > Allow Scripts to Write Files and Access Network.";
+        if (info.app) {
+            note.text = "Uses " + info.app + " signed in on this computer, with your own subscription. No key needed, and your login stays in " +
+                info.app + ".\n\nFirst time: install " + info.app + ", run " + info.command + " once in a terminal to sign in, " +
+                "then run npm run install-panel again." + pref;
+        } else {
+            note.text = "Your key is saved in After Effects' preferences on this computer and sent only to this provider." + pref;
+        }
+    }
+
+    function needsKey() {
+        return !providerInfo().app && !trim(keyBox.text);
+    }
 
     function saveFields() {
         setSetting("provider", shownProvider);
@@ -196,6 +220,8 @@
         keyBox.text = getSetting("apiKey_" + shownProvider, "");
         modelBox.text = getSetting("model_" + shownProvider, "");
         setSetting("provider", shownProvider);
+        showProviderHelp();
+        if (!current) setStatus(needsKey() ? "Add your API key in Settings." : "Ready.");
     };
     keyBox.onChange = modelBox.onChange = saveFields;
     contextBox.onClick = saveFields;
@@ -283,13 +309,13 @@
             return;
         }
         saveFields();
-        var key = trim(keyBox.text);
-        if (!key) {
+        if (needsKey()) {
             tabs.selection = settingsTab;
             keyBox.active = true;
             setStatus("Add your API key first.");
             return;
         }
+        var key = providerInfo().app ? "" : trim(keyBox.text);
         if (!scriptingAllowed()) {
             return showError("Turn on Edit > Preferences > Scripting & Expressions > Allow Scripts to Write Files and Access Network " +
                 "(macOS: After Effects > Settings), then press Run again.");
@@ -343,11 +369,12 @@
     });
 
     cleanOldJobs();
+    showProviderHelp();
     if (!IS_SET_UP) setStatus("Not set up yet: run npm run install-panel.");
-    else if (!keyBox.text) setStatus("Add your API key in Settings.");
+    else if (needsKey()) setStatus("Add your API key in Settings.");
     else setStatus("Ready.");
     // ScriptUI draws the last-added tab until a selection is set explicitly.
-    tabs.selection = IS_SET_UP && !keyBox.text ? settingsTab : agentTab;
+    tabs.selection = IS_SET_UP && needsKey() ? settingsTab : agentTab;
 
     win.onResizing = win.onResize = function () {
         this.layout.resize();

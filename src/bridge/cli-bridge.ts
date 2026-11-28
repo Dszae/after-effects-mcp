@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { IAEBridge, ExecuteOptions, RenderOptions } from './bridge-interface.js';
 import { AEDetector } from './detector.js';
+import { withoutAgentSessionEnv } from './session-env.js';
 import { wrapExtendScript } from '../extendscript/polyfills.js';
 import { ScriptExecutionResult, AESystemStatus } from '../types/index.js';
 
@@ -163,7 +164,12 @@ export class CLIBridge implements IAEBridge {
         stdio: 'ignore'
       });
     }
-    return this.spawnFn(appPath, ['-r', scriptPath], { detached: true, stdio: 'ignore', windowsHide: true });
+    return this.spawnFn(appPath, ['-r', scriptPath], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      env: withoutAgentSessionEnv(process.env) // this may start After Effects itself
+    });
   }
 
   private timeoutMessage(timeoutMs: number, appPath: string): string {

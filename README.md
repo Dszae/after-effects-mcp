@@ -34,7 +34,7 @@ Captured from After Effects 2024 right after the agent's run (cropped to the rel
 - **Effects:** add any effect by match name or display name, set its parameters, remove it.
 - **Output:** export a frame as an image for the AI to look at, add to the Render Queue, or render in the background with `aerender` and live frame progress.
 - **Escape hatch:** run any ExtendScript with `ae_eval_script`.
-- **Or skip the AI client:** type prompts straight into the **AE Agent** panel inside After Effects ([below](#use-it-inside-after-effects-ae-agent-panel)).
+- **Or skip the AI client:** type prompts straight into the **AE Agent** panel inside After Effects, using your Claude, ChatGPT or Antigravity sign-in ([below](#use-it-inside-after-effects-ae-agent-panel)).
 
 ## Built to be safe in an editor's project
 
@@ -172,20 +172,34 @@ With several After Effects versions installed, commands go to the version that i
 
 ## Use it inside After Effects (AE Agent panel)
 
-A dockable panel where you type what you want and the agent does it in the open project, with your own API key (Anthropic, OpenAI or Google Gemini).
+A dockable panel where you type what you want and the agent does it in the open project. It runs on **Claude, ChatGPT (Codex) or Antigravity with the subscription you're already signed in to**, so you don't need an API key. If you'd rather use a key, it also takes an Anthropic, OpenAI or Google Gemini API key.
+
+| <img src="assets/screenshots/ae-agent-panel.png" alt="AE Agent panel in After Effects 2024 after a finished run, showing its steps and result" width="360" /> | <img src="assets/screenshots/ae-agent-settings.png" alt="AE Agent Settings tab with Claude (your Claude Code sign-in) selected and no API key needed" width="360" /> |
+|---|---|
 
 1. Install as above (`npm install`, `npm run build`).
-2. Run `npm run install-panel`. It copies the panel into each After Effects version's user `ScriptUI Panels` folder (no admin rights needed).
-3. Restart After Effects and open **Window > AE Agent.jsx**. Dock it wherever you like.
-4. In its **Settings** tab, pick a provider and paste your API key.
-5. In the **Agent** tab, type a request and press **Run** (or Ctrl+Enter / Cmd+Enter).
+2. Install and sign in to at least one of these apps, from a terminal:
+
+   | Pick in the panel | Install | Sign in once |
+   |---|---|---|
+   | Claude (your Claude Code sign-in) | [Claude Code](https://claude.com/claude-code) | `claude`, then log in with your Claude account |
+   | ChatGPT (your Codex sign-in) | `npm install -g @openai/codex` | `codex`, then sign in with ChatGPT |
+   | Antigravity (your Google sign-in) | [Antigravity](https://antigravity.google) (includes the `agy` command) | `agy`, then sign in with Google |
+
+3. Run `npm run install-panel` from that same terminal. It copies the panel into each After Effects version's user `ScriptUI Panels` folder (no admin rights needed) and lists which of the apps it found.
+4. Restart After Effects and open **Window > AE Agent.jsx**. Dock it wherever you like.
+5. In its **Settings** tab, under **AI to use**, pick your app (or an API key provider and paste the key).
+6. In the **Agent** tab, type a request and press **Run** (or Ctrl+Enter / Cmd+Enter).
 
 - **Tell it my active comp and selected layers** (on by default) lets you say things like *"make the selected layers bounce in one after another"*.
 - **Steps** lists each action as it happens; **Result** shows the agent's summary or the error.
 - **Stop** halts it before its next action. Every action is its own undo step.
 - After Effects stays usable while the agent works: it runs in a background Node.js process.
-- Each provider's key is stored in After Effects' preferences on your computer and is sent only to that provider. Requests are billed to your key.
-- Run `npm run install-panel` again if you move this folder or reinstall Node.js.
+- **Sign-in apps:** the panel starts the official `claude`, `codex` or `agy` app in the background. Your login stays in that app (the panel never sees it), and runs count toward that subscription's usage limits.
+- The panel limits these apps to the After Effects tools. Claude Code runs with its own tools off. Codex runs with its shell off in a read-only sandbox. The panel refuses anything else Antigravity asks to do.
+- **Model** is optional: for example `sonnet` or `opus` for Claude, or a model name your Codex account offers. For Antigravity, a wrong name gets an error that lists the models you can use.
+- **API keys:** each provider's key is stored in After Effects' preferences on your computer and is sent only to that provider. Requests are billed to your key.
+- Run `npm run install-panel` again if you move this folder, reinstall Node.js, or install one of the apps later.
 
 ## Standalone agent CLI (`ae-agent`)
 
@@ -214,7 +228,9 @@ Defaults: `claude-sonnet-5-5`, `gpt-4o`, `gemini-2.5-pro`. Pass `--model` to use
 | *"The open project has unsaved changes"* | Working as intended. Save (`ae_save_project`) or discard (`ae_close_project` with `saveChanges: false`) first. |
 | AE Agent is not in the Window menu | Restart After Effects after `npm run install-panel`. If the installer found no settings folder, open and quit After Effects once, then run it again. |
 | AE Agent: *"Could not start the agent"* or *"The agent did not start"* | Run `npm run install-panel` again (Node.js or this folder moved), then restart After Effects. |
-| `install-panel` says the path has non-English characters | After Effects can't start programs from such paths on Windows unless Windows has a short name for them. Move this folder to a plain path such as `C:fter-effects-mcp`. |
+| `install-panel` says the path has non-English characters | After Effects can't start programs from such paths on Windows unless Windows has a short name for them. Move this folder to a plain path such as `C:\after-effects-mcp`. |
+| AE Agent: *"Claude Code / Codex / Antigravity was not found on this computer"* | Install that app (see the table above), sign in to it once in a terminal, then run `npm run install-panel` again from that terminal and restart After Effects. |
+| AE Agent: *"... is not signed in on this computer"* | Open a terminal, run `claude`, `codex` or `agy`, and sign in. Then press **Run** again. |
 
 ## How it works
 

@@ -15,23 +15,29 @@ import { z } from 'zod';
 import { BridgeFactory } from '../bridge/factory.js';
 import { ToolRegistry } from '../tools/registry.js';
 import { AEAgentRunner } from './runner.js';
+import { SIGN_IN_ENGINES, STOPPED, runEngine, type SignInEngine } from './engines.js';
 
 export const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // Real requests take 20+ tool calls; the CLI's default of 10 cuts them off.
 const MAX_TURNS = 40;
-const STOPPED = 'Stopped by user';
+const API_PROVIDERS = ['anthropic', 'openai', 'gemini'] as const;
+const isSignInEngine = (p: string): p is SignInEngine => (SIGN_IN_ENGINES as readonly string[]).includes(p);
 
-const JobSchema = z.object({
-  prompt: z.string().trim().min(1, 'Type what you want the agent to do.'),
-  provider: z.enum(['anthropic', 'openai', 'gemini']),
-  apiKey: z.string().trim().min(1, 'Add your API key in the Settings tab.'),
-  model: z
-    .string()
-    .trim()
-    .optional()
-    .transform(v => v || undefined),
-  context: z.string().optional()
-});
+const JobSchema = z
+  .object({
+    prompt: z.string().trim().min(1, 'Type what you want the agent to do.'),
+    provider: z.enum([...SIGN_IN_ENGINES, ...API_PROVIDERS]),
+    apiKey: z.string().trim().optional(),
+    model: z
+      .string()
+      .trim()
+      .optional()
+      .transform(v => v || undefined)
+      // It becomes a CLI argument: a value starting with "-" would read as a flag.
+      .refine(v => v === undefined || /^[A-Za-z0-9][\w.:/@-]{0,99}$/.test(v), 'That model name is not valid.'),
+    context: z.string().optional()
+  })
+  .refine(job => isSignInEngine(job.provider) || !!job.apiKey, { message: 'Add your API key in the Settings tab.' });
 type Job = z.infer<typeof JobSchema>;
 
 type Runner = Pick<AEAgentRunner, 'run'>;
@@ -43,7 +49,7 @@ export function panelJobsDir(home = os.homedir()): string {
 /** "ae_add_keyframe" + args -> "Add keyframe: Title, Transform > Opacity" */
 export function describeToolCall(name: string, args: Record<string, any> = {}): string {
   const label = name.replace(/^ae_/, '').replace(/_/g, ' ');
-  const target = args.name ?? args.layerIdentifier ?? args.text ?? args.compIdentifier ?? args.compName;
+  const target = args.name ?? args.layerIdentifier ?? args.text ?? args.compIdentifier ?? args.compName ?? args.toolSummary;
   const detail = [target, Array.isArray(args.propertyPath) ? args.propertyPath.join(' > ') : undefined, args.effectName]
     .filter(v => v !== undefined && v !== null && v !== '')
     .join(', ')
@@ -98,7 +104,7 @@ async function createRunner(): Promise<Runner> {
 
 export async function runPanelJob(
   jobId: string,
-  options: { dir?: string; createRunner?: () => Promise<Runner> } = {}
+  options: { dir?: string; createRunner?: () => Promise<Runner>; runEngine?: typeof runEngine } = {}
 ): Promise<void> {
   if (!JOB_ID.test(jobId)) throw new Error(`Invalid job id: ${jobId}`);
   const base = path.join(options.dir ?? panelJobsDir(), jobId);
@@ -123,23 +129,40 @@ export async function runPanelJob(
     if (!parsed.success) throw new Error(parsed.error.issues[0].message);
     const job = parsed.data;
 
-    const runner = await (options.createRunner ?? createRunner)();
-    const { finalResponse } = await runner.run(buildPrompt(job), {
-      provider: job.provider,
-      apiKey: job.apiKey,
-      model: job.model,
-      maxTurns: MAX_TURNS,
-      onStep: step => {
-        // Throwing here ends the run before the next tool call.
-        if (fs.existsSync(stopFile)) throw new Error(STOPPED);
-        if (step.type === 'tool_call') {
-          log(describeToolCall(step.content.name, step.content.args));
-        } else if (step.type === 'tool_result' && step.content.result?.error) {
-          log(`   failed: ${String(step.content.result.error).split('\n')[0].slice(0, 160)}`);
-        }
+    const stopRequested = () => fs.existsSync(stopFile);
+    const logStep = (step: { type: string; content: any }) => {
+      if (step.type === 'tool_call') {
+        log(describeToolCall(step.content.name, step.content.args));
+      } else if (step.type === 'tool_result' && step.content.result?.error) {
+        log(`   failed: ${String(step.content.result.error).split('\n')[0].slice(0, 160)}`);
       }
-    });
-    finish('OK', plainText(finalResponse) || 'Done.');
+    };
+
+    let answer: string;
+    if (isSignInEngine(job.provider)) {
+      // The user's own Claude Code / Codex / Antigravity sign-in does the work.
+      answer = await (options.runEngine ?? runEngine)(job.provider, {
+        prompt: buildPrompt(job),
+        model: job.model,
+        onStep: logStep,
+        shouldStop: stopRequested
+      });
+    } else {
+      const runner = await (options.createRunner ?? createRunner)();
+      const result = await runner.run(buildPrompt(job), {
+        provider: job.provider,
+        apiKey: job.apiKey,
+        model: job.model,
+        maxTurns: MAX_TURNS,
+        onStep: step => {
+          // Throwing here ends the run before the next tool call.
+          if (stopRequested()) throw new Error(STOPPED);
+          logStep(step);
+        }
+      });
+      answer = result.finalResponse;
+    }
+    finish('OK', plainText(answer) || 'Done.');
   } catch (err: any) {
     const message = err?.message || String(err);
     if (message === STOPPED) finish('STOPPED', 'Stopped. Steps that already ran stay in the project; undo them one by one.');

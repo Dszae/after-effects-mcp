@@ -8,6 +8,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { panelJobsDir } from './panel-job.js';
+import { SIGN_IN_ENGINES, locateCli, type SignInEngine } from './engines.js';
+import { installConfigFile } from './engine-process.js';
 
 export const PANEL_FILE = 'AE Agent.jsx';
 const NON_ASCII = /[^\x20-\x7e]/;
@@ -79,7 +81,21 @@ export function panelFolders(platform = process.platform, home = os.homedir(), a
     .map(d => path.join(base, d.name, 'Scripts', 'ScriptUI Panels'));
 }
 
-export function installPanel(): string[] {
+/** Which sign-in apps the panel can start, as found from this terminal: path, or why not. */
+export function findSignInApps(env: NodeJS.ProcessEnv = process.env): Record<SignInEngine, string> {
+  const found = {} as Record<SignInEngine, string>;
+  for (const engine of SIGN_IN_ENGINES) {
+    try {
+      const launch = locateCli(engine, env);
+      found[engine] = launch ? [launch.command, ...launch.prefixArgs].join(' ') : 'not found';
+    } catch (err: any) {
+      found[engine] = err.message;
+    }
+  }
+  return found;
+}
+
+export function installPanel(): { files: string[]; apps: Record<SignInEngine, string> } {
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   const runner = path.join(repo, 'dist', 'agent', 'panel-cli.js');
   if (!fs.existsSync(runner)) throw new Error('dist/agent/panel-cli.js is missing. Run "npm run build" first.');
@@ -91,16 +107,20 @@ export function installPanel(): string[] {
 
   const jobsDir = panelJobsDir();
   fs.mkdirSync(jobsDir, { recursive: true });
+  // After Effects started from the Start menu or Dock gets a shorter PATH than this terminal,
+  // so remember this one for finding claude / codex / agy and the Node they need.
+  fs.writeFileSync(installConfigFile(), JSON.stringify({ path: process.env.PATH ?? process.env.Path ?? '' }, null, 2));
   const panel = renderPanel(fs.readFileSync(path.join(repo, 'panel', PANEL_FILE), 'utf8'), {
     nodePath: toCommandPath(process.execPath),
     runnerPath: toCommandPath(runner),
     jobsDir
   });
 
-  return folders.map(folder => {
+  const files = folders.map(folder => {
     fs.mkdirSync(folder, { recursive: true });
     const target = path.join(folder, PANEL_FILE);
     fs.writeFileSync(target, panel);
     return target;
   });
+  return { files, apps: findSignInApps() };
 }

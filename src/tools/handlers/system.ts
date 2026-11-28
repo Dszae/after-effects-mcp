@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { IAEBridge } from '../../bridge/bridge-interface.js';
 import { AEDetector } from '../../bridge/detector.js';
+import { withoutAgentSessionEnv } from '../../bridge/session-env.js';
 
 export async function handleSystemStatus(bridge: IAEBridge) {
   return await bridge.getStatus();
@@ -34,7 +35,7 @@ export async function handleLaunchApp(params: { versionYear?: number }) {
   const child =
     process.platform === 'darwin'
       ? spawn('open', ['-a', target.appPath], { detached: true, stdio: 'ignore' })
-      : spawn(target.appPath, [], { detached: true, stdio: 'ignore' });
+      : spawn(target.appPath, [], { detached: true, stdio: 'ignore', env: withoutAgentSessionEnv(process.env) });
   child.on('error', () => undefined); // a failed launch must not crash the server
   child.unref();
 
