@@ -240,3 +240,97 @@ describe('AEAgentRunner Multi-Provider', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('AEAgentRunner provider details', () => {
+  const ok = (body: any) => ({ ok: true, json: async () => body });
+
+  it('answers every Gemini function call and keeps the API key out of the URL', async () => {
+    const runner = new AEAgentRunner(new ToolRegistry(new MockAEBridge()));
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        ok({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [
+                  { functionCall: { name: 'ae_create_composition', args: { name: 'A' } } },
+                  { functionCall: { name: 'ae_list_compositions', args: {} } }
+                ]
+              }
+            }
+          ]
+        })
+      )
+      .mockResolvedValueOnce(ok({ candidates: [{ content: { role: 'model', parts: [{ text: 'done' }] } }] }));
+    vi.stubGlobal('fetch', mockFetch);
+
+    const res = await runner.run('two things', { provider: 'gemini', apiKey: 'secret-key' });
+    expect(res.finalResponse).toBe('done');
+
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).not.toContain('secret-key');
+    expect(init.headers['x-goog-api-key']).toBe('secret-key');
+    expect(JSON.parse(init.body).tools[0].function_declarations[0].parametersJsonSchema.type).toBe('object');
+
+    const replyParts = JSON.parse(mockFetch.mock.calls[1][1].body).contents[2].parts;
+    expect(replyParts.map((p: any) => p.functionResponse.name)).toEqual(['ae_create_composition', 'ae_list_compositions']);
+    vi.unstubAllGlobals();
+  });
+
+  it('sends exported frames to Anthropic as images and flags tool errors', async () => {
+    const registry = new ToolRegistry(new MockAEBridge());
+    vi.spyOn(registry, 'executeTool')
+      .mockResolvedValueOnce({ outputPath: 'f.png', imageBase64: 'QUJD' })
+      .mockRejectedValueOnce(new Error('Composition not found: X'));
+    const runner = new AEAgentRunner(registry);
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        ok({
+          content: [
+            { type: 'tool_use', id: 't1', name: 'ae_export_frame', input: {} },
+            { type: 'tool_use', id: 't2', name: 'ae_get_composition', input: {} }
+          ]
+        })
+      )
+      .mockResolvedValueOnce(ok({ content: [{ type: 'text', text: 'looks good' }] }));
+    vi.stubGlobal('fetch', mockFetch);
+
+    await runner.run('check it', { provider: 'anthropic', apiKey: 'k' });
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+    expect(body.model).toBe('claude-sonnet-5-5');
+
+    const results = JSON.parse(mockFetch.mock.calls[1][1].body).messages[2].content;
+    expect(results[0].content[0]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } });
+    expect(results[0].content[1].text).not.toContain('QUJD');
+    expect(results[1].is_error).toBe(true);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('never sends base64 frames to OpenAI as text', async () => {
+    const registry = new ToolRegistry(new MockAEBridge());
+    vi.spyOn(registry, 'executeTool').mockResolvedValueOnce({ outputPath: 'f.png', imageBase64: 'QUJD' });
+    const runner = new AEAgentRunner(registry);
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        ok({
+          choices: [
+            { message: { role: 'assistant', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'ae_export_frame', arguments: 'not json' } }] } }
+          ]
+        })
+      )
+      .mockResolvedValueOnce(ok({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }));
+    vi.stubGlobal('fetch', mockFetch);
+
+    await runner.run('x', { provider: 'openai', apiKey: 'k' });
+    const toolMsg = JSON.parse(mockFetch.mock.calls[1][1].body).messages[3];
+    expect(toolMsg.role).toBe('tool');
+    expect(toolMsg.content).not.toContain('QUJD');
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+});

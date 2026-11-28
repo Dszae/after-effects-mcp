@@ -49,7 +49,13 @@ export const ExtendScriptTemplates = {
 
   newProject(): string {
     return `
-      app.newProject();
+      // Checking first avoids AE's modal save prompt, which would freeze AE until someone clicks it.
+      if (app.project && app.project.dirty) {
+        throw new Error("The open project has unsaved changes. Save them with ae_save_project, or discard them with ae_close_project (saveChanges: false), then try again.");
+      }
+      if (!app.newProject()) {
+        throw new Error("New project was cancelled in After Effects (the save-changes prompt was dismissed).");
+      }
       return { success: true, message: "New project created" };
     `;
   },
@@ -60,6 +66,9 @@ export const ExtendScriptTemplates = {
       var targetFile = new File(${escaped});
       if (!targetFile.exists) {
         throw new Error("Project file does not exist: " + ${escaped});
+      }
+      if (app.project && app.project.dirty) {
+        throw new Error("The open project has unsaved changes. Save them with ae_save_project, or discard them with ae_close_project (saveChanges: false), then try again.");
       }
       app.open(targetFile);
       return {
@@ -96,6 +105,9 @@ export const ExtendScriptTemplates = {
 
   closeProject(saveChanges: boolean = true): string {
     return `
+      if (${saveChanges} && app.project.dirty && !app.project.file) {
+        throw new Error("This project has never been saved, so closing would open a Save As dialog. Save it with ae_save_project (filePath) first, or close with saveChanges: false to discard it.");
+      }
       var closeOption = ${saveChanges} ? CloseOptions.SAVE_CHANGES : CloseOptions.DO_NOT_SAVE_CHANGES;
       app.project.close(closeOption);
       return { success: true, message: "Project closed" };
@@ -374,6 +386,8 @@ export const ExtendScriptTemplates = {
         doc.justification = ParagraphJustification.CENTER_JUSTIFY;
       } else if ("${justification}" === "RIGHT") {
         doc.justification = ParagraphJustification.RIGHT_JUSTIFY;
+      } else if ("${justification}" === "FULL") {
+        doc.justification = ParagraphJustification.FULL_JUSTIFY_LASTLINE_LEFT;
       } else {
         doc.justification = ParagraphJustification.LEFT_JUSTIFY;
       }
@@ -650,7 +664,8 @@ export const ExtendScriptTemplates = {
             break;
           }
         }
-        if (comp) {
+        if (!comp) throw new Error("Footage imported, but composition not found: " + identifier);
+        {
           var layer = comp.layers.add(footage);
           layerInfo = {
             index: layer.index,
@@ -729,13 +744,17 @@ export const ExtendScriptTemplates = {
           : ''
       }
 
+      // setValue() throws on keyframed properties; key the current time instead.
+      function setOrKey(prop, v) {
+        if (prop.numKeys > 0) prop.setValueAtTime(comp.time, v); else prop.setValue(v);
+      }
       var t = layer.property("Transform");
       if (t) {
-        ${params.transform?.position ? `t.property("Position").setValue(${JSON.stringify(params.transform.position)});` : ''}
-        ${params.transform?.scale ? `t.property("Scale").setValue(${JSON.stringify(params.transform.scale)});` : ''}
-        ${params.transform?.rotation ? `t.property("Rotation").setValue(${params.transform.rotation});` : ''}
-        ${params.transform?.opacity ? `t.property("Opacity").setValue(${params.transform.opacity});` : ''}
-        ${params.transform?.anchorPoint ? `t.property("Anchor Point").setValue(${JSON.stringify(params.transform.anchorPoint)});` : ''}
+        ${params.transform?.position !== undefined ? `setOrKey(t.property("Position"), ${JSON.stringify(params.transform.position)});` : ''}
+        ${params.transform?.scale !== undefined ? `setOrKey(t.property("Scale"), ${JSON.stringify(params.transform.scale)});` : ''}
+        ${params.transform?.rotation !== undefined ? `setOrKey(t.property("Rotation"), ${params.transform.rotation});` : ''}
+        ${params.transform?.opacity !== undefined ? `setOrKey(t.property("Opacity"), ${params.transform.opacity});` : ''}
+        ${params.transform?.anchorPoint !== undefined ? `setOrKey(t.property("Anchor Point"), ${JSON.stringify(params.transform.anchorPoint)});` : ''}
       }
 
       return {
@@ -804,12 +823,18 @@ export const ExtendScriptTemplates = {
         if (!currentProp) throw new Error("Property not found in path: " + propPath[p]);
       }
 
-      currentProp.setValue(${JSON.stringify(params.value)});
+      var keyframed = currentProp.numKeys > 0;
+      if (keyframed) {
+        currentProp.setValueAtTime(comp.time, ${JSON.stringify(params.value)});
+      } else {
+        currentProp.setValue(${JSON.stringify(params.value)});
+      }
 
       return {
         success: true,
         propertyPath: propPath,
-        value: currentProp.value
+        value: keyframed ? currentProp.valueAtTime(comp.time, false) : currentProp.value,
+        keyframedAtTime: keyframed ? comp.time : null
       };
     `;
   },
@@ -1073,7 +1098,7 @@ export const ExtendScriptTemplates = {
 
       return {
         success: true,
-        queueIndex: rqItem.index,
+        queueIndex: app.project.renderQueue.numItems,
         compName: comp.name,
         outputPath: om.file.fsName,
         status: "QUEUED"

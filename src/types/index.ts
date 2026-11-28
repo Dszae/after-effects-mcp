@@ -10,7 +10,7 @@ export interface ScriptExecutionResult<T = any> {
     stack?: string;
   };
   executionTimeMs?: number;
-  bridge: 'cli' | 'socket' | 'mock';
+  bridge: 'cli' | 'mock';
 }
 
 export interface RenderProgressUpdate {
@@ -26,7 +26,6 @@ export interface BridgeOptions {
   timeoutMs?: number;
   afterEffectsPath?: string;
   aerenderPath?: string;
-  socketPort?: number;
   tempDir?: string;
-  preferMode?: 'auto' | 'cli' | 'socket' | 'mock';
+  preferMode?: 'auto' | 'cli' | 'mock';
 }

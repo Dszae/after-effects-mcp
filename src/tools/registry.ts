@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { IAEBridge } from '../bridge/bridge-interface.js';
+import { RenderProgressUpdate } from '../types/index.js';
 import { ToolSchemas } from './schemas.js';
 import * as systemHandlers from './handlers/system.js';
 import * as projectHandlers from './handlers/project.js';
@@ -25,18 +27,27 @@ export class ToolRegistry {
       return {
         name,
         description: schema.description || `Tool for ${name}`,
-        inputSchema: this.zodToJsonSchema(schema)
+        inputSchema: toInputSchema(schema)
       };
     });
   }
 
-  public async executeTool(name: string, rawArgs: any = {}): Promise<any> {
-    const schema = (ToolSchemas as Record<string, any>)[name];
+  public async executeTool(
+    name: string,
+    rawArgs: any = {},
+    context: { onProgress?: (progress: RenderProgressUpdate) => void } = {}
+  ): Promise<any> {
+    const schema = (ToolSchemas as Record<string, z.ZodType>)[name];
     if (!schema) {
       throw new Error(`Unknown tool: ${name}`);
     }
 
-    const validatedArgs = schema.parse(rawArgs);
+    const parsed = schema.safeParse(rawArgs);
+    if (!parsed.success) {
+      throw new Error(`Invalid arguments for ${name}:
+${z.prettifyError(parsed.error)}`);
+    }
+    const validatedArgs: any = parsed.data;
 
     switch (name) {
       // System
@@ -115,7 +126,7 @@ export class ToolRegistry {
       case 'ae_render_queue_add':
         return await renderHandlers.handleRenderQueueAdd(this.bridge, validatedArgs);
       case 'ae_render_composition':
-        return await renderHandlers.handleRenderComposition(this.bridge, validatedArgs);
+        return await renderHandlers.handleRenderComposition(this.bridge, validatedArgs, context.onProgress);
 
       // Batch
       case 'ae_batch_commands':
@@ -129,102 +140,10 @@ export class ToolRegistry {
         throw new Error(`Handler not implemented for tool: ${name}`);
     }
   }
+}
 
-  private zodToJsonSchema(schema: any): any {
-    const shape =
-      schema.shape && typeof schema.shape === 'object'
-        ? schema.shape
-        : typeof schema._def?.shape === 'function'
-          ? schema._def.shape()
-          : schema._def?.shape || {};
-
-    const properties: Record<string, any> = {};
-    const required: string[] = [];
-
-    for (const [key, val] of Object.entries<any>(shape)) {
-      properties[key] = this.describeZodField(val);
-      const def = val._def || {};
-      const typeName = def.typeName || def.type;
-      const isOptional =
-        typeName === 'optional' ||
-        typeName === 'ZodOptional' ||
-        typeName === 'default' ||
-        typeName === 'ZodDefault';
-      if (!isOptional) {
-        required.push(key);
-      }
-    }
-
-    return {
-      type: 'object',
-      properties,
-      required: required.length > 0 ? required : undefined
-    };
-  }
-
-  private describeZodField(field: any): any {
-    if (!field) return { type: 'string' };
-
-    const description = field.description;
-    const def = field._def || {};
-    const typeName = def.typeName || def.type;
-
-    if (typeName === 'default' || typeName === 'ZodDefault') {
-      const inner = def.innerType;
-      const res = this.describeZodField(inner);
-      return { ...res, description: description || res.description };
-    }
-
-    if (typeName === 'optional' || typeName === 'ZodOptional') {
-      const inner = def.innerType;
-      const res = this.describeZodField(inner);
-      return { ...res, description: description || res.description };
-    }
-
-    if (typeName === 'number' || typeName === 'ZodNumber') {
-      return { type: 'number', description };
-    }
-
-    if (typeName === 'boolean' || typeName === 'ZodBoolean') {
-      return { type: 'boolean', description };
-    }
-
-    if (typeName === 'array' || typeName === 'ZodArray') {
-      const element = def.type || def.element;
-      return {
-        type: 'array',
-        description,
-        items: element ? this.describeZodField(element) : { type: 'string' }
-      };
-    }
-
-    if (typeName === 'tuple' || typeName === 'ZodTuple') {
-      return {
-        type: 'array',
-        description,
-        items: { type: 'number' }
-      };
-    }
-
-    if (typeName === 'enum' || typeName === 'ZodEnum') {
-      const values = def.values || (def.entries ? Object.keys(def.entries) : []);
-      return {
-        type: 'string',
-        enum: Array.isArray(values) ? values : Object.keys(values),
-        description
-      };
-    }
-
-    if (typeName === 'object' || typeName === 'ZodObject') {
-      return this.zodToJsonSchema(field);
-    }
-
-    if (typeName === 'union' || typeName === 'ZodUnion') {
-      return {
-        description: description || 'Union value'
-      };
-    }
-
-    return { type: 'string', description };
-  }
+function toInputSchema(schema: z.ZodType): Record<string, any> {
+  // MCP wants a plain object schema; the $schema dialect marker only confuses some LLM APIs.
+  const { $schema: _dialect, ...jsonSchema } = z.toJSONSchema(schema, { io: 'input' }) as Record<string, any>;
+  return jsonSchema;
 }

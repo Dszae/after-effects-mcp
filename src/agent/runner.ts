@@ -1,5 +1,14 @@
 import { ToolRegistry } from '../tools/registry.js';
 
+/** Frames come back as base64 PNGs; keep them out of JSON text sent to the model. */
+function splitImage(result: any): { data: any; image?: string } {
+  if (result && typeof result === 'object' && typeof result.imageBase64 === 'string') {
+    const { imageBase64, ...rest } = result;
+    return { data: rest, image: imageBase64 };
+  }
+  return { data: result ?? null };
+}
+
 export interface AgentRunOptions {
   apiKey?: string;
   provider?: 'openai' | 'anthropic' | 'gemini';
@@ -39,15 +48,14 @@ Always plan your motion hierarchy:
 
     const tools = this.registry.getToolsList();
     const steps: any[] = [];
-    let turns = 0;
     const maxTurns = options.maxTurns || 10;
 
     if (provider === 'openai') {
       return await this.runOpenAI(prompt, apiKey, options.model || 'gpt-4o', systemPrompt, tools, steps, maxTurns, options.onStep);
     } else if (provider === 'anthropic') {
-      return await this.runAnthropic(prompt, apiKey, options.model || 'claude-3-5-sonnet-latest', systemPrompt, tools, steps, maxTurns, options.onStep);
+      return await this.runAnthropic(prompt, apiKey, options.model || 'claude-sonnet-5-5', systemPrompt, tools, steps, maxTurns, options.onStep);
     } else {
-      return await this.runGemini(prompt, apiKey, options.model || 'gemini-1.5-pro', systemPrompt, tools, steps, maxTurns, options.onStep);
+      return await this.runGemini(prompt, apiKey, options.model || 'gemini-2.5-pro', systemPrompt, tools, steps, maxTurns, options.onStep);
     }
   }
 
@@ -141,7 +149,7 @@ Always plan your motion hierarchy:
           messages.push({
             role: 'tool',
             tool_call_id: toolCall.id,
-            content: JSON.stringify(toolResult)
+            content: JSON.stringify(splitImage(toolResult).data)
           });
         }
       } else {
@@ -212,20 +220,27 @@ Always plan your motion hierarchy:
           onStep?.(callStep);
 
           let toolResult: any;
+          let isError = false;
           try {
             toolResult = await this.registry.executeTool(fnName, fnArgs);
           } catch (err: any) {
             toolResult = { error: err?.message || String(err) };
+            isError = true;
           }
 
           const resultStep = { type: 'tool_result', content: { name: fnName, result: toolResult } };
           steps.push(resultStep);
           onStep?.(resultStep);
 
+          const { data: resultData, image } = splitImage(toolResult);
+          const text = JSON.stringify(resultData);
           toolResults.push({
             type: 'tool_result',
             tool_use_id: block.id,
-            content: JSON.stringify(toolResult)
+            is_error: isError,
+            content: image
+              ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: image } }, { type: 'text', text }]
+              : text
           });
         }
         messages.push({ role: 'user', content: toolResults });
@@ -256,16 +271,17 @@ Always plan your motion hierarchy:
     const functionDeclarations = tools.map((t) => ({
       name: t.name,
       description: t.description,
-      parameters: t.inputSchema
+      parametersJsonSchema: t.inputSchema
     }));
 
     const contents: any[] = [{ role: 'user', parts: [{ text: prompt }] }];
 
     for (let turn = 0; turn < maxTurns; turn++) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      // Key goes in a header, not the URL, so it never lands in proxy or error logs.
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const resp = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents,
@@ -287,37 +303,32 @@ Always plan your motion hierarchy:
 
       contents.push(content);
 
-      const functionCallPart = content.parts?.find((p: any) => p.functionCall);
-      if (functionCallPart) {
-        const fnName = functionCallPart.functionCall.name;
-        const fnArgs = functionCallPart.functionCall.args || {};
+      const functionCalls = (content.parts || []).filter((p: any) => p.functionCall);
+      if (functionCalls.length > 0) {
+        // Gemini may ask for several calls at once and expects a response for each.
+        const responses: any[] = [];
+        for (const part of functionCalls) {
+          const fnName = part.functionCall.name;
+          const fnArgs = part.functionCall.args || {};
 
-        const callStep = { type: 'tool_call', content: { name: fnName, args: fnArgs } };
-        steps.push(callStep);
-        onStep?.(callStep);
+          const callStep = { type: 'tool_call', content: { name: fnName, args: fnArgs } };
+          steps.push(callStep);
+          onStep?.(callStep);
 
-        let toolResult: any;
-        try {
-          toolResult = await this.registry.executeTool(fnName, fnArgs);
-        } catch (err: any) {
-          toolResult = { error: err?.message || String(err) };
+          let toolResult: any;
+          try {
+            toolResult = await this.registry.executeTool(fnName, fnArgs);
+          } catch (err: any) {
+            toolResult = { error: err?.message || String(err) };
+          }
+
+          const resultStep = { type: 'tool_result', content: { name: fnName, result: toolResult } };
+          steps.push(resultStep);
+          onStep?.(resultStep);
+
+          responses.push({ functionResponse: { name: fnName, response: { output: splitImage(toolResult).data } } });
         }
-
-        const resultStep = { type: 'tool_result', content: { name: fnName, result: toolResult } };
-        steps.push(resultStep);
-        onStep?.(resultStep);
-
-        contents.push({
-          role: 'user',
-          parts: [
-            {
-              functionResponse: {
-                name: fnName,
-                response: { output: toolResult }
-              }
-            }
-          ]
-        });
+        contents.push({ role: 'user', parts: responses });
       } else {
         const textPart = content.parts?.find((p: any) => p.text);
         const finalAnswer = textPart ? textPart.text : '';

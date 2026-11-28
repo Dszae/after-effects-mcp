@@ -1,10 +1,9 @@
 import { IAEBridge } from '../../bridge/bridge-interface.js';
 
 export async function handleBatchCommands(
-  bridge: IAEBridge,
+  _bridge: IAEBridge,
   executor: (toolName: string, args: any) => Promise<any>,
   params: {
-    undoName: string;
     commands: Array<{ tool: string; args: any }>;
   }
 ) {
@@ -12,11 +11,14 @@ export async function handleBatchCommands(
 
   for (const cmd of params.commands) {
     try {
+      if (cmd.tool === 'ae_batch_commands') {
+        throw new Error('ae_batch_commands cannot be nested');
+      }
       const res = await executor(cmd.tool, cmd.args);
       results.push({ tool: cmd.tool, success: true, result: res });
     } catch (err: any) {
       results.push({ tool: cmd.tool, success: false, error: err?.message || String(err) });
-      break; // Abort further commands in the batch on first failure to maintain integrity
+      break; // Later steps usually depend on earlier ones, so stop at the first failure.
     }
   }
 

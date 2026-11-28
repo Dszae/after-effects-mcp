@@ -1,13 +1,16 @@
 {
   "name": "after-effects-mcp",
   "version": "1.0.0",
-  "description": "Enterprise-grade Model Context Protocol (MCP) server for Adobe After Effects automation across AI agents (Claude, Cursor, Antigravity) and LLMs",
+  "description": "Model Context Protocol (MCP) server that lets AI assistants (Claude, Cursor, Antigravity) drive Adobe After Effects",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
     "after-effects-mcp": "./dist/index.js",
     "ae-agent": "./dist/agent/cli.js"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "repository": {
     "type": "git",
@@ -24,6 +27,7 @@
     "dev": "tsx src/index.ts",
     "test": "vitest run --coverage",
     "test:unit": "vitest run",
+    "test:ae": "node scripts/e2e-real-ae.mjs",
     "agent": "tsx src/agent/cli.ts",
     "prepublishOnly": "npm run build && npm test"
   },
@@ -47,10 +51,10 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
-    "@vitest/coverage-v8": "^3.0.7",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "vitest": "^3.0.7"
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

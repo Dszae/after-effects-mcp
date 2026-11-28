@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AfterEffectsMcpServer } from '../src/server.js';
 import { MockAEBridge } from '../src/bridge/mock-bridge.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -93,5 +93,66 @@ describe('AfterEffectsMcpServer Full MCP Protocol E2E', () => {
     const s = new AfterEffectsMcpServer();
     s.setBridge(bridgeWithClose);
     await s.close();
+  });
+});
+
+describe('Tool schemas and errors over MCP', () => {
+  it('advertises string-or-number identifiers and no $schema marker', async () => {
+    const server = new AfterEffectsMcpServer();
+    server.setBridge(new MockAEBridge());
+    const tools = server.getRegistry().getToolsList();
+    const getComp = tools.find(t => t.name === 'ae_get_composition')!;
+    expect(getComp.inputSchema.type).toBe('object');
+    expect(getComp.inputSchema.$schema).toBeUndefined();
+    expect(getComp.inputSchema.properties.compIdentifier.type).toEqual(['string', 'number']);
+    expect(getComp.inputSchema.required).toEqual(['compIdentifier']);
+  });
+
+  it('returns readable validation errors', async () => {
+    const server = new AfterEffectsMcpServer();
+    server.setBridge(new MockAEBridge());
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 't', version: '1.0.0' }, { capabilities: {} });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+    const res: any = await client.callTool({ name: 'ae_create_solid_layer', arguments: { compIdentifier: 'C', name: 'BG', color: [2, 0, 0] } });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain('Invalid arguments for ae_create_solid_layer');
+    expect(res.content[0].text).toContain('color');
+    await client.close();
+  });
+
+  it('sends exported frames as MCP image content', async () => {
+    const server = new AfterEffectsMcpServer();
+    const fakeCli: any = { mode: 'cli', executeScript: async () => ({ success: true, data: {}, bridge: 'cli' }) };
+    server.setBridge(fakeCli);
+    vi.spyOn(server.getRegistry(), 'executeTool').mockResolvedValue({ outputPath: 'f.png', imageBase64: 'QUJD' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 't', version: '1.0.0' }, { capabilities: {} });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+    const res: any = await client.callTool({ name: 'ae_export_frame', arguments: { compIdentifier: 'C', outputPath: 'f.png' } });
+    expect(res.content[0]).toEqual({ type: 'image', data: 'QUJD', mimeType: 'image/png' });
+    expect(res.content[1].text).not.toContain('QUJD');
+    await client.close();
+    vi.restoreAllMocks();
+  });
+
+  it('streams render progress as MCP progress notifications', async () => {
+    const server = new AfterEffectsMcpServer();
+    server.setBridge(new MockAEBridge());
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 't', version: '1.0.0' }, { capabilities: {} });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+    const updates: any[] = [];
+    await client.callTool(
+      { name: 'ae_render_composition', arguments: { compName: 'C', outputPath: 'o.mov', startFrame: 0, endFrame: 10 } },
+      undefined,
+      { onprogress: p => updates.push(p) }
+    );
+    expect(updates.length).toBeGreaterThan(0);
+    expect(updates[updates.length - 1].total).toBe(10);
+    await client.close();
   });
 });

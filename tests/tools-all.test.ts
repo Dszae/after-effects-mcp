@@ -280,20 +280,35 @@ describe('ToolRegistry Complete Suite', () => {
 
   describe('Render & Frame Export', () => {
     it('ae_export_frame', async () => {
-      const fs = await import('node:fs');
-      const vi = (await import('vitest')).vi;
-      vi.spyOn(fs.default, 'existsSync').mockReturnValue(true);
-      vi.spyOn(fs.default, 'readFileSync').mockReturnValue(Buffer.from('fake-png-data') as any);
-
       const res = await registry.executeTool('ae_export_frame', {
         compIdentifier: 'Comp 1',
         time: 2.0,
         outputPath: 'C:/temp/frame.png'
       });
       expect(res.success).toBe(true);
-      expect(res.hasImageBuffer).toBe(true);
-      expect(res.base64Preview).toBeDefined();
+    });
 
+    it('ae_export_frame returns the finished PNG as an image', async () => {
+      const fs = (await import('node:fs')).default;
+      const { vi } = await import('vitest');
+      const { ToolRegistry } = await import('../src/tools/registry.js');
+      const iend = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+      const png = Buffer.concat([Buffer.from('\x89PNG-body'), iend]);
+      let reads = 0;
+      vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+      // first read sees a half-written file
+      vi.spyOn(fs, 'readFileSync').mockImplementation(() => (++reads === 1 ? png.subarray(0, 5) : png) as any);
+      const fakeCli: any = {
+        mode: 'cli',
+        executeScript: async () => ({ success: true, data: { success: true, outputPath: 'C:/temp/frame.png' }, bridge: 'cli' })
+      };
+
+      const res = await new ToolRegistry(fakeCli).executeTool('ae_export_frame', {
+        compIdentifier: 'Comp 1',
+        outputPath: 'C:/temp/frame.png'
+      });
+      expect(res.imageBase64).toBe(png.toString('base64'));
+      expect(reads).toBeGreaterThan(1);
       vi.restoreAllMocks();
     });
 

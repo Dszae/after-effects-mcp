@@ -178,4 +178,45 @@ describe('ExtendScript Engine & Polyfills', () => {
       expect(rqCode).toContain('High Quality');
     });
   });
+
+  describe('bugs found against real After Effects', () => {
+    it('sets opacity and rotation to 0 instead of skipping them', () => {
+      const code = ExtendScriptTemplates.modifyLayer({
+        compIdentifier: 'C',
+        layerIdentifier: 'L',
+        transform: { opacity: 0, rotation: 0 }
+      });
+      expect(code).toContain('setOrKey(t.property("Opacity"), 0)');
+      expect(code).toContain('setOrKey(t.property("Rotation"), 0)');
+    });
+
+    it('keys the current time when a property is already keyframed', () => {
+      const code = ExtendScriptTemplates.setPropertyValue({
+        compIdentifier: 'C',
+        layerIdentifier: 'L',
+        propertyPath: ['Transform', 'Scale'],
+        value: [50, 50]
+      });
+      expect(code).toContain('currentProp.numKeys > 0');
+      expect(code).toContain('setValueAtTime(comp.time');
+    });
+
+    it('wraps scripts with a cancel check that runs before anything else', () => {
+      const wrapped = wrapExtendScript('app.project.items.addComp("x",1,1,1,1,1);', {
+        cancelPath: 'C:/t/ae_cancel_1',
+        scriptPath: 'C:/t/ae_exec_1.jsx'
+      });
+      const cancelAt = wrapped.indexOf('"C:/t/ae_cancel_1"');
+      expect(cancelAt).toBeGreaterThan(-1);
+      expect(cancelAt).toBeLessThan(wrapped.indexOf('beginUndoGroup'));
+      expect(wrapped).toContain('"C:/t/ae_exec_1.jsx"');
+    });
+
+    it('maps FULL justification and reports the render queue index', () => {
+      const text = ExtendScriptTemplates.createTextLayer({ compIdentifier: 'C', text: 'x', justification: 'FULL' });
+      expect(text).toContain('FULL_JUSTIFY_LASTLINE_LEFT');
+      const rq = ExtendScriptTemplates.renderQueueAdd({ compIdentifier: 'C', outputPath: 'C:/o.mov' });
+      expect(rq).toContain('renderQueue.numItems');
+    });
+  });
 });
