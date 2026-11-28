@@ -13,9 +13,33 @@ Let AI assistants (Claude, Cursor, Antigravity, or any MCP client) drive **Adobe
   <sub>Real output: an agent built this comp in After Effects 2024 through this server (20 build calls over MCP), then rendered it with <code>ae_render_composition</code>.</sub>
 </p>
 
-## Screenshots
+## One prompt in the AE Agent panel
 
-Captured from After Effects 2024 right after the agent's run (cropped to the relevant panels).
+> *"create a movie title like Text Logo for my name Dipesh Sapkota"*
+
+This prompt was typed into the [AE Agent panel](#use-it-inside-after-effects-ae-agent-panel) inside After Effects 2024, running on Claude through a Claude Code sign-in with no API key. It was done in 147 s. The agent built a new 10-second comp with 11 layers:
+- fractal-noise smoke;
+- gold title text with bevel, light sweep and glow;
+- glowing lines and a lens flare;
+- letterbox bars and a fade-out.
+
+The frames below are rendered straight from that comp.
+
+<p align="center">
+  <img src="assets/screenshots/agent-title.jpg" alt="Gold cinematic title reading DIPESH SAPKOTA, COMING SOON, over dark smoke, built by the AE Agent panel" width="720" />
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/agent-title-frames.jpg" alt="Four frames of the title animation: letters fading in at 1.5 s and 2.5 s, a lens flare sweep at 4 s, and the fade-out at 9.6 s" width="720" />
+</p>
+
+| The panel after the run | The timeline it built |
+|---|---|
+| <img src="assets/screenshots/ae-agent-panel.png" alt="AE Agent panel showing the prompt, its steps (including one failed script it recovered from) and the agent's summary, done in 147 s" /> | <img src="assets/screenshots/agent-title-timeline.png" alt="After Effects timeline of the title comp: fade out, letterbox, vignette, lens flare, tagline, lines and title layers" /> |
+
+## Screenshots (from an MCP client)
+
+These were captured from After Effects 2024 right after an AI client built a comp over MCP, and cropped to the relevant panels.
 
 | The timeline the agent built | The composition viewer |
 |---|---|
@@ -174,8 +198,9 @@ With several After Effects versions installed, commands go to the version that i
 
 A dockable panel where you type what you want and the agent does it in the open project. It runs on **Claude, ChatGPT (Codex) or Antigravity with the subscription you're already signed in to**, so you don't need an API key. If you'd rather use a key, it also takes an Anthropic, OpenAI or Google Gemini API key.
 
-| <img src="assets/screenshots/ae-agent-panel.png" alt="AE Agent panel in After Effects 2024 after a finished run, showing its steps and result" width="360" /> | <img src="assets/screenshots/ae-agent-settings.png" alt="AE Agent Settings tab with Claude (your Claude Code sign-in) selected and no API key needed" width="360" /> |
-|---|---|
+<img src="assets/screenshots/ae-agent-settings.png" alt="AE Agent Settings tab with Claude (your Claude Code sign-in) selected and no API key needed" width="360" />
+
+See [one prompt in the AE Agent panel](#one-prompt-in-the-ae-agent-panel) for what a run looks like.
 
 1. Install as above (`npm install`, `npm run build`).
 2. Install and sign in to at least one of these apps, from a terminal:
