@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ToolRegistry } from '../src/tools/registry.js';
 import { MockAEBridge } from '../src/bridge/mock-bridge.js';
+import { AEDetector } from '../src/bridge/detector.js';
 
 describe('ToolRegistry Complete Suite', () => {
   let registry: ToolRegistry;
@@ -30,10 +31,27 @@ describe('ToolRegistry Complete Suite', () => {
       expect(res.bridgeMode).toBe('mock');
     });
 
-    it('ae_launch_app', async () => {
-      const res = await registry.executeTool('ae_launch_app', { versionYear: 2024 });
-      expect(res).toBeDefined();
-      expect(res.success).toBe(true);
+    describe('ae_launch_app', () => {
+      // Stub detection so the test never depends on (or launches) a real After Effects.
+      const ae2024 = { year: 2024, versionName: 'Adobe After Effects 2024', appPath: '/fake/AfterFX.exe' };
+      afterEach(() => vi.restoreAllMocks());
+
+      it('reports an already running After Effects', async () => {
+        vi.spyOn(AEDetector, 'getInstalledVersions').mockReturnValue([ae2024] as any);
+        vi.spyOn(AEDetector, 'isAppRunning').mockReturnValue({ isRunning: true, pid: 1234 } as any);
+        const res = await registry.executeTool('ae_launch_app', { versionYear: 2024 });
+        expect(res).toMatchObject({ success: true, alreadyRunning: true, appPath: '/fake/AfterFX.exe' });
+      });
+
+      it('fails when no After Effects is installed', async () => {
+        vi.spyOn(AEDetector, 'getInstalledVersions').mockReturnValue([]);
+        await expect(registry.executeTool('ae_launch_app', {})).rejects.toThrow('No Adobe After Effects installation found');
+      });
+
+      it('fails when the requested year is not installed', async () => {
+        vi.spyOn(AEDetector, 'getInstalledVersions').mockReturnValue([ae2024] as any);
+        await expect(registry.executeTool('ae_launch_app', { versionYear: 2022 })).rejects.toThrow('After Effects 2022 is not installed');
+      });
     });
 
     it('ae_eval_script', async () => {
