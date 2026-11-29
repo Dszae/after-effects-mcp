@@ -97,8 +97,10 @@ function buildPrompt(job: Job): string {
   const notes = [
     "You are working inside the user's After Effects through the AE Agent panel.",
     'Work in the project that is open. Do not create, open or close projects unless the user asks.',
+    // Agents like Antigravity otherwise try shell commands, and stop the run when the panel refuses them.
+    'Use only the After Effects tools (their names start with ae_). Do not run commands, check processes, or read or write files: the panel refuses them, and a refusal can end the run.',
     job.context ? `What the user has open right now: ${job.context}` : '',
-    job.image ? 'The user attached an image with this task. Use it as the reference for what they want.' : ''
+    job.image ? 'The user attached an image with this task; it is part of this message, so there is no file to look for. Use it as the reference for what they want.' : ''
   ].filter(Boolean);
   return `${notes.join('\n')}\n\nTask: ${job.prompt}`;
 }

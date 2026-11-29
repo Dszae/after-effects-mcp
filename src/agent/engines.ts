@@ -241,6 +241,7 @@ async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.Proces
   const server = afterEffectsServer();
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   const seen = new Set<string>();
+  const blocked = new Set<string>();
   let nextId = 1;
   let answer = '';
   let sessionId: string | undefined;
@@ -269,7 +270,8 @@ async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.Proces
         seen.add(u.toolCallId);
         run.onStep({ type: 'tool_call', content: { name: label, args: u.rawInput ?? {} } });
       }
-      if (u.sessionUpdate === 'tool_call_update' && u.status === 'failed') {
+      // A blocked action already logged its own reason; skip Antigravity's echo of it.
+      if (u.sessionUpdate === 'tool_call_update' && u.status === 'failed' && !blocked.has(u.toolCallId)) {
         run.onStep({ type: 'tool_result', content: { name: label, result: { error: textOf(u.content) || 'failed' } } });
       }
       if (u.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') answer += u.content.text;
@@ -280,6 +282,7 @@ async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.Proces
       const option = (msg.params?.options ?? []).find((o: any) => o.kind === (allow ? 'allow_once' : 'reject_once'));
       send({ id: msg.id, result: { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } } });
       if (!allow) {
+        blocked.add(toolCall.toolCallId ?? '');
         run.onStep({ type: 'tool_result', content: { name: String(toolCall.title ?? toolCall.name), result: { error: 'Blocked: the panel only lets the agent use After Effects tools.' } } });
       }
     } else if (msg.method && msg.id !== undefined) {
@@ -317,7 +320,10 @@ async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.Proces
     })();
     const result = await Promise.race([work, exitedEarly]);
     if (stopped || result?.stopReason === 'cancelled') throw new Error(STOPPED);
-    return answer.trim() || `Antigravity finished (${result?.stopReason ?? 'no reply'}).`;
+    if (answer.trim()) return answer.trim();
+    return blocked.size
+      ? 'Antigravity stopped without an answer after the panel blocked an action outside After Effects. Run it again.'
+      : `Antigravity finished (${result?.stopReason ?? 'no reply'}).`;
   } catch (err: any) {
     if (stopped) throw new Error(STOPPED);
     throw new Error(withSignInHint('antigravity', err?.message || String(err)));
