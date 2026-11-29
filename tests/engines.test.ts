@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { claudeArgs, codexArgs, runEngine, STOPPED, type EngineRun } from '../src/agent/engines.js';
 import { augmentedEnv, findExecutable, resolveLaunch } from '../src/agent/engine-process.js';
 import { withoutAgentSessionEnv } from '../src/bridge/session-env.js';
@@ -14,7 +14,11 @@ let dir: string;
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ae-engines-'));
 });
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 /** A stand-in CLI: records its argv and stdin, then runs `body` (CommonJS). */
 function fakeCli(body: string) {
@@ -178,14 +182,16 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     const update = u => out({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's1', update: u } });
     update({ sessionUpdate: 'tool_call', toolCallId: 'c1', name: 'mcp_after-effects_ae_create_text_layer', title: 'Run mcp_after-effects_ae_create_text_layer', status: 'pending', rawInput: { toolSummary: 'Title layer' } });
     out({ jsonrpc: '2.0', id: 'p1', method: 'session/request_permission', params: { sessionId: 's1', toolCall: { name: 'mcp_after-effects_ae_create_text_layer' }, options: [{ optionId: 'allow', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }] } });
-    out({ jsonrpc: '2.0', id: 'p2', method: 'session/request_permission', params: { sessionId: 's1', toolCall: { name: 'run_command', title: 'Run command: del *' }, options: [{ optionId: 'allow', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }] } });
+    out({ jsonrpc: '2.0', id: 'p2', method: 'session/request_permission', params: { sessionId: 's1', toolCall: { toolCallId: 'c2', name: 'run_command', title: 'Run command: del *' }, options: [{ optionId: 'allow', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }] } });
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'c2', status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'user denied permission' } }] });
     out({ jsonrpc: '2.0', id: 'f1', method: 'fs/read_text_file', params: { path: 'C:/secret.txt' } });
   } else if (msg.id === 'f1') {
     update2();
   }
   function update2() {
-    out({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Added ' } } } });
-    out({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'the title.' } } } });
+    const quiet = log.find(m => m.method === 'session/prompt').params.prompt.at(-1).text.endsWith('\\nquiet');
+    if (!quiet) out({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Added ' } } } });
+    if (!quiet) out({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'the title.' } } } });
     save({ log });
     out({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } });
   }
@@ -202,9 +208,17 @@ setTimeout(() => {}, 60000);
     expect(log.find(m => m.id === 'p1').result.outcome).toEqual({ outcome: 'selected', optionId: 'allow' });
     expect(log.find(m => m.id === 'p2').result.outcome).toEqual({ outcome: 'selected', optionId: 'deny' });
     expect(log.find(m => m.id === 'f1').error.code).toBe(-32601); // no file access for the agent
-    expect(log.find(m => m.method === 'session/prompt').params.prompt[0].text).toBe('Add a title "Hi" ✨');
+    const promptText = log.find(m => m.method === 'session/prompt').params.prompt[0].text;
+    expect(promptText).toMatch(/^You cannot call the After Effects tools listed as Lazy directly.*mcp_after-effects_ae_batch_commands/);
+    expect(promptText.endsWith('\nAdd a title "Hi" ✨')).toBe(true);
     expect(steps[0]).toEqual({ type: 'tool_call', content: { name: 'ae_create_text_layer', args: { toolSummary: 'Title layer' } } });
     expect(steps[1].content.result.error).toMatch(/^Blocked/);
+    expect(steps.filter(s => s.type === 'tool_result')).toHaveLength(1); // no echo of the block
+  });
+
+  it('says why when Antigravity stops with no answer after a block', async () => {
+    const { promise } = runWith('antigravity', acpAgent, { prompt: 'quiet' });
+    await expect(promise).resolves.toMatch(/^Antigravity stopped without an answer after the panel blocked/);
   });
 
   it('sends an attached image as an ACP image block', async () => {
@@ -212,7 +226,7 @@ setTimeout(() => {}, 60000);
     await expect(promise).resolves.toBe('Added the title.');
     expect(recorded().log.find((m: any) => m.method === 'session/prompt').params.prompt).toEqual([
       { type: 'image', mimeType: 'image/png', data: 'iVBO' },
-      { type: 'text', text: 'Add a title "Hi" ✨' }
+      { type: 'text', text: expect.stringMatching(/\nAdd a title "Hi" ✨$/) }
     ]);
   });
 
@@ -254,6 +268,9 @@ describe('finding and starting the CLIs', () => {
   });
 
   it('says how to install an app that is missing', async () => {
+    // Hide this machine's own install folders, which may hold a real Codex.
+    vi.spyOn(os, 'homedir').mockReturnValue(dir);
+    vi.stubEnv('APPDATA', dir);
     const env = { PATH: dir, Path: undefined } as any;
     await expect(runEngine('codex', { prompt: 'x', onStep: () => {}, shouldStop: () => false, env, cwd: dir })).rejects.toThrow(
       /Codex was not found.*npm install -g @openai\/codex/

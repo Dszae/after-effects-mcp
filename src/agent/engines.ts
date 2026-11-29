@@ -237,10 +237,15 @@ async function runCodex(launch: Launch, run: EngineRun, env: NodeJS.ProcessEnv, 
 
 // ---------- Antigravity (Agent Client Protocol over stdio) ----------
 
+// Antigravity only declares an MCP server's smallest tools; in ACP sessions the rest ("Lazy") cannot be called,
+// so ae_batch_commands, kept small enough to stay callable, runs them.
+const LAZY_TOOLS_NOTE = `You cannot call the After Effects tools listed as Lazy directly. To use one, read its schema file (<toolName>.json in the ${SERVER} MCP folder) with read_file, then run it through mcp_${SERVER}_ae_batch_commands, e.g. {"commands":[{"tool":"ae_create_composition","args":{"name":"Main"}}]}.`;
+
 async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.ProcessEnv, cwd: string): Promise<string> {
   const server = afterEffectsServer();
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   const seen = new Set<string>();
+  const blocked = new Set<string>();
   let nextId = 1;
   let answer = '';
   let sessionId: string | undefined;
@@ -269,7 +274,8 @@ async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.Proces
         seen.add(u.toolCallId);
         run.onStep({ type: 'tool_call', content: { name: label, args: u.rawInput ?? {} } });
       }
-      if (u.sessionUpdate === 'tool_call_update' && u.status === 'failed') {
+      // A blocked action already logged its own reason; skip Antigravity's echo of it.
+      if (u.sessionUpdate === 'tool_call_update' && u.status === 'failed' && !blocked.has(u.toolCallId)) {
         run.onStep({ type: 'tool_result', content: { name: label, result: { error: textOf(u.content) || 'failed' } } });
       }
       if (u.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') answer += u.content.text;
@@ -280,6 +286,7 @@ async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.Proces
       const option = (msg.params?.options ?? []).find((o: any) => o.kind === (allow ? 'allow_once' : 'reject_once'));
       send({ id: msg.id, result: { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } } });
       if (!allow) {
+        blocked.add(toolCall.toolCallId ?? '');
         run.onStep({ type: 'tool_result', content: { name: String(toolCall.title ?? toolCall.name), result: { error: 'Blocked: the panel only lets the agent use After Effects tools.' } } });
       }
     } else if (msg.method && msg.id !== undefined) {
@@ -313,11 +320,15 @@ async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.Proces
         });
       }
       const image = run.image ? [{ type: 'image', mimeType: run.image.mediaType, data: run.image.data }] : [];
-      return request('session/prompt', { sessionId, prompt: [...image, { type: 'text', text: run.prompt }] });
+      return request('session/prompt', { sessionId, prompt: [...image, { type: 'text', text: `${LAZY_TOOLS_NOTE}
+${run.prompt}` }] });
     })();
     const result = await Promise.race([work, exitedEarly]);
     if (stopped || result?.stopReason === 'cancelled') throw new Error(STOPPED);
-    return answer.trim() || `Antigravity finished (${result?.stopReason ?? 'no reply'}).`;
+    if (answer.trim()) return answer.trim();
+    return blocked.size
+      ? 'Antigravity stopped without an answer after the panel blocked an action outside After Effects. Run it again.'
+      : `Antigravity finished (${result?.stopReason ?? 'no reply'}).`;
   } catch (err: any) {
     if (stopped) throw new Error(STOPPED);
     throw new Error(withSignInHint('antigravity', err?.message || String(err)));

@@ -213,13 +213,9 @@ export const ToolSchemas = {
     outputModuleTemplate: z.string().optional().describe('Output Module template name (e.g. "High Quality", "TIFF Sequence with Alpha")')
   }).describe('Render a composition in the background with aerender, reporting frame progress'),
 
-  // Batch
+  // Batch. Keep this schema tiny: Antigravity only lets its agent call an MCP server's smallest tools,
+  // and this one is how it reaches the rest. executeTool still checks each tool name and its args.
   ae_batch_commands: z.object({
-    commands: z.array(
-      z.object({
-        tool: z.string().describe('Tool name to execute, e.g. "ae_create_text_layer"'),
-        args: z.record(z.string(), z.any()).describe('Arguments for the tool')
-      })
-    ).describe('Ordered array of tool calls to execute sequentially')
-  }).describe('Run several tools in order in one call, stopping at the first failure. Each step is its own undo step in After Effects.')
+    commands: z.array(z.looseObject({}))
+  }).describe('Run ae_ tools in order, each as {tool, args}; stops at the first failure.')
 };

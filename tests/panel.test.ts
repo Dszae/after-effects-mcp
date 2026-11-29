@@ -142,6 +142,7 @@ describe('panel text helpers', () => {
     );
     expect(describeToolCall('ae_create_composition', { name: 'Intro' })).toBe('Create composition: Intro');
     expect(describeToolCall('ae_get_project_info')).toBe('Get project info');
+    expect(describeToolCall('File mcp/after-effects/ae_create_composition.json')).toBe('File mcp/after-effects/ae_create_composition.json');
     expect(describeToolCall('ae_create_text_layer', { text: 'a\n'.repeat(100) }).length).toBeLessThanOrEqual(100);
   });
 
@@ -151,6 +152,7 @@ describe('panel text helpers', () => {
     );
     expect(friendlyError('Gemini API error (500): upstream down')).toBe('Gemini API error (500): upstream down');
     expect(friendlyError('After Effects did not respond')).toBe('After Effects did not respond');
+    expect(friendlyError('exceeded retry limit, last status: 429 Too Many Requests')).toMatch(/429 Too Many Requests The AI provider is rate limiting/);
   });
 
   it('strips Markdown from the answer', () => {

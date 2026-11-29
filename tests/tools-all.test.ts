@@ -371,6 +371,15 @@ describe('ToolRegistry Complete Suite', () => {
       expect(res.results.length).toBe(2);
     });
 
+    it('ae_batch_commands stays small enough for Antigravity to let its agent call it', () => {
+      // Antigravity declares an MCP server's smallest tools up to a budget (~3 KB); the rest cannot be called over ACP.
+      const tools = registry.getToolsList();
+      const size = (t: any) => JSON.stringify({ name: t.name, description: t.description, parameters: t.inputSchema }).length;
+      const batch = tools.find(t => t.name === 'ae_batch_commands')!;
+      expect(size(batch)).toBeLessThanOrEqual(300);
+      expect(tools.filter(t => size(t) < size(batch)).reduce((sum, t) => sum + size(t), size(batch))).toBeLessThan(2600);
+    });
+
     it('ae_batch_commands should abort cleanly on tool failure', async () => {
       const res = await registry.executeTool('ae_batch_commands', {
         undoName: 'Batch Failure',
