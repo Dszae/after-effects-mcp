@@ -217,9 +217,19 @@
     var agentNav = pill(nav, "Agent", 84, tabLook);
     var settingsNav = pill(nav, "Settings", 84, tabLook);
 
-    var pages = win.add("group");
+    // ScriptUI has no scrolling container: the pages sit in a group that clips them, and the scrollbar moves them,
+    // so a short docked panel can still reach Result while the header and credits stay put.
+    var body = win.add("group");
+    body.alignment = ["fill", "fill"];
+    body.alignChildren = ["fill", "fill"];
+    body.spacing = 4;
+    var view = body.add("group");
+    view.alignment = ["fill", "fill"];
+    var scroller = body.add("scrollbar", undefined, 0, 0, 0);
+    scroller.alignment = ["right", "fill"];
+    scroller.preferredSize.width = 14;
+    var pages = view.add("group");
     pages.orientation = "stack";
-    pages.alignment = ["fill", "fill"];
     pages.alignChildren = ["fill", "fill"];
     var agentTab = pages.add("group");
     var settingsTab = pages.add("group");
@@ -556,8 +566,28 @@
     else setStatus("Ready.");
     showPage(IS_SET_UP && needsKey() ? settingsTab : agentTab);
 
+    /** Gives the pages their full height inside the clipping view and sets how far the scrollbar can move them. */
+    function fitScroll() {
+        // The layout shrinks body to the space left but keeps its children at full height; fit them to body.
+        view.size = [view.size.width, body.size.height];
+        scroller.size = [scroller.size.width, body.size.height];
+        scroller.location = [scroller.location.x, 0];
+        var full = pages.preferredSize.height;
+        scroller.maxvalue = Math.max(0, full - view.size.height);
+        scroller.value = Math.min(scroller.value, scroller.maxvalue);
+        scroller.stepdelta = 24;
+        scroller.jumpdelta = Math.max(24, view.size.height - 24);
+        scroller.visible = scroller.maxvalue > 0;
+        pages.size = [view.size.width, full];
+        pages.location = [0, -scroller.value];
+    }
+    scroller.onChanging = scroller.onChange = function () {
+        pages.location = [0, -Math.round(this.value)];
+    };
+
     win.onResizing = win.onResize = function () {
         this.layout.resize();
+        fitScroll();
     };
     if (win instanceof Window) {
         win.center();
@@ -566,4 +596,5 @@
         win.layout.layout(true);
         win.layout.resize();
     }
+    fitScroll();
 })(this);
