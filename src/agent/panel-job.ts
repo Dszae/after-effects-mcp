@@ -53,7 +53,8 @@ export function panelJobsDir(home = os.homedir()): string {
 
 /** "ae_add_keyframe" + args -> "Add keyframe: Title, Transform > Opacity" */
 export function describeToolCall(name: string, args: Record<string, any> = {}): string {
-  const label = name.replace(/^ae_/, '').replace(/_/g, ' ');
+  // Only our own tool names are snake_case ids; other agents' steps (file paths, commands) stay as they are.
+  const label = name.startsWith('ae_') ? name.slice(3).replace(/_/g, ' ') : name;
   const target = args.name ?? args.layerIdentifier ?? args.text ?? args.compIdentifier ?? args.compName ?? args.toolSummary;
   const detail = [target, Array.isArray(args.propertyPath) ? args.propertyPath.join(' > ') : undefined, args.effectName]
     .filter(v => v !== undefined && v !== null && v !== '')
@@ -66,7 +67,8 @@ export function describeToolCall(name: string, args: Record<string, any> = {}): 
 /** Turns "Anthropic API error (401): {...json...}" into a sentence an editor can act on. */
 export function friendlyError(message: string): string {
   const api = message.match(/^(\w+) API error \((\d+)\): ([\s\S]*)$/);
-  if (!api) return message;
+  // Sign-in apps report rate limits in their own words, e.g. Codex: "exceeded retry limit, last status: 429 Too Many Requests".
+  if (!api) return /\b429\b/.test(message) ? `${message} The AI provider is rate limiting; wait a moment and run it again.` : message;
   const [, provider, status, body] = api;
   let detail = body.trim();
   try {
@@ -98,7 +100,7 @@ function buildPrompt(job: Job): string {
     "You are working inside the user's After Effects through the AE Agent panel.",
     'Work in the project that is open. Do not create, open or close projects unless the user asks.',
     // Agents like Antigravity otherwise try shell commands, and stop the run when the panel refuses them.
-    'Use only the After Effects tools (their names start with ae_). Do not run commands, check processes, or read or write files: the panel refuses them, and a refusal can end the run.',
+    'Use only the After Effects tools (their names start with ae_). Do not run commands, check processes, or change files: the panel refuses them, and a refusal can end the run.',
     job.context ? `What the user has open right now: ${job.context}` : '',
     job.image ? 'The user attached an image with this task; it is part of this message, so there is no file to look for. Use it as the reference for what they want.' : ''
   ].filter(Boolean);

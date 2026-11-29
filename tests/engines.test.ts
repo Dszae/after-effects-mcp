@@ -189,7 +189,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     update2();
   }
   function update2() {
-    const quiet = log.find(m => m.method === 'session/prompt').params.prompt.at(-1).text === 'quiet';
+    const quiet = log.find(m => m.method === 'session/prompt').params.prompt.at(-1).text.endsWith('\\nquiet');
     if (!quiet) out({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Added ' } } } });
     if (!quiet) out({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'the title.' } } } });
     save({ log });
@@ -208,7 +208,9 @@ setTimeout(() => {}, 60000);
     expect(log.find(m => m.id === 'p1').result.outcome).toEqual({ outcome: 'selected', optionId: 'allow' });
     expect(log.find(m => m.id === 'p2').result.outcome).toEqual({ outcome: 'selected', optionId: 'deny' });
     expect(log.find(m => m.id === 'f1').error.code).toBe(-32601); // no file access for the agent
-    expect(log.find(m => m.method === 'session/prompt').params.prompt[0].text).toBe('Add a title "Hi" ✨');
+    const promptText = log.find(m => m.method === 'session/prompt').params.prompt[0].text;
+    expect(promptText).toMatch(/^You cannot call the After Effects tools listed as Lazy directly.*mcp_after-effects_ae_batch_commands/);
+    expect(promptText.endsWith('\nAdd a title "Hi" ✨')).toBe(true);
     expect(steps[0]).toEqual({ type: 'tool_call', content: { name: 'ae_create_text_layer', args: { toolSummary: 'Title layer' } } });
     expect(steps[1].content.result.error).toMatch(/^Blocked/);
     expect(steps.filter(s => s.type === 'tool_result')).toHaveLength(1); // no echo of the block
@@ -224,7 +226,7 @@ setTimeout(() => {}, 60000);
     await expect(promise).resolves.toBe('Added the title.');
     expect(recorded().log.find((m: any) => m.method === 'session/prompt').params.prompt).toEqual([
       { type: 'image', mimeType: 'image/png', data: 'iVBO' },
-      { type: 'text', text: 'Add a title "Hi" ✨' }
+      { type: 'text', text: expect.stringMatching(/\nAdd a title "Hi" ✨$/) }
     ]);
   });
 

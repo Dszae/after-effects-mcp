@@ -237,6 +237,10 @@ async function runCodex(launch: Launch, run: EngineRun, env: NodeJS.ProcessEnv, 
 
 // ---------- Antigravity (Agent Client Protocol over stdio) ----------
 
+// Antigravity only declares an MCP server's smallest tools; in ACP sessions the rest ("Lazy") cannot be called,
+// so ae_batch_commands, kept small enough to stay callable, runs them.
+const LAZY_TOOLS_NOTE = `You cannot call the After Effects tools listed as Lazy directly. To use one, read its schema file (<toolName>.json in the ${SERVER} MCP folder) with read_file, then run it through mcp_${SERVER}_ae_batch_commands, e.g. {"commands":[{"tool":"ae_create_composition","args":{"name":"Main"}}]}.`;
+
 async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.ProcessEnv, cwd: string): Promise<string> {
   const server = afterEffectsServer();
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
@@ -316,7 +320,8 @@ async function runAntigravity(launch: Launch, run: EngineRun, env: NodeJS.Proces
         });
       }
       const image = run.image ? [{ type: 'image', mimeType: run.image.mediaType, data: run.image.data }] : [];
-      return request('session/prompt', { sessionId, prompt: [...image, { type: 'text', text: run.prompt }] });
+      return request('session/prompt', { sessionId, prompt: [...image, { type: 'text', text: `${LAZY_TOOLS_NOTE}
+${run.prompt}` }] });
     })();
     const result = await Promise.race([work, exitedEarly]);
     if (stopped || result?.stopReason === 'cancelled') throw new Error(STOPPED);

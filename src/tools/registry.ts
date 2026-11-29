@@ -144,6 +144,7 @@ ${z.prettifyError(parsed.error)}`);
 
 function toInputSchema(schema: z.ZodType): Record<string, any> {
   // MCP wants a plain object schema; the $schema dialect marker only confuses some LLM APIs.
-  const { $schema: _dialect, ...jsonSchema } = z.toJSONSchema(schema, { io: 'input' }) as Record<string, any>;
+  // The description is already the tool's own; a second copy only makes the tool bigger (see ae_batch_commands).
+  const { $schema: _dialect, description: _description, ...jsonSchema } = z.toJSONSchema(schema, { io: 'input' }) as Record<string, any>;
   return jsonSchema;
 }
