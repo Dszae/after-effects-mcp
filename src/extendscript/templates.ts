@@ -1096,10 +1096,20 @@ export const ExtendScriptTemplates = {
 
       var rqItem = app.project.renderQueue.items.add(comp);
 
-      ${params.renderSettingsTemplate ? `try { rqItem.applyTemplate(${JSON.stringify(params.renderSettingsTemplate)}); } catch(e){}` : ''}
+      // Don't leave an item queued with the wrong settings.
+      function applyOrRemove(target, template, kind) {
+        try {
+          target.applyTemplate(template);
+        } catch (e) {
+          rqItem.remove();
+          throw new Error(kind + " template could not be applied: " + template + " (" + e.message + ")");
+        }
+      }
+
+      ${params.renderSettingsTemplate ? `applyOrRemove(rqItem, ${JSON.stringify(params.renderSettingsTemplate)}, "Render settings");` : ''}
 
       var om = rqItem.outputModule(1);
-      ${params.outputModuleTemplate ? `try { om.applyTemplate(${JSON.stringify(params.outputModuleTemplate)}); } catch(e){}` : ''}
+      ${params.outputModuleTemplate ? `applyOrRemove(om, ${JSON.stringify(params.outputModuleTemplate)}, "Output module");` : ''}
       om.file = new File(${JSON.stringify(params.outputPath)});
 
       return {

@@ -256,4 +256,18 @@ describe('generated scripts run against a fake project', () => {
     expect(run(code, comp)).toMatchObject({ value: 25, keyframedAtTime: 2 });
     expect(calls).toEqual([[2, 25]]);
   });
+
+  it('reports a render template that does not exist and removes the queued item', () => {
+    let queued = 0;
+    const applyTemplate = (name: string) => {
+      if (name !== 'Lossless') throw new Error('no such template');
+    };
+    const items = { add: () => (queued++, { applyTemplate, outputModule: () => ({ applyTemplate }), remove: () => queued-- }) };
+    const add = (outputModuleTemplate: string) =>
+      run(ExtendScriptTemplates.renderQueueAdd({ compIdentifier: 'C', outputPath: 'C:/o.mov', outputModuleTemplate }), new CompItem(), { items, numItems: 1 });
+    expect(() => add('Losless')).toThrow('Output module template could not be applied: Losless');
+    expect(queued).toBe(0);
+    expect(add('Lossless').status).toBe('QUEUED');
+    expect(queued).toBe(1);
+  });
 });
