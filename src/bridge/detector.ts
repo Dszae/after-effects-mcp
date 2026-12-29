@@ -144,7 +144,8 @@ export class AEDetector {
         ? path.join(process.env['APPDATA'] || path.join(os.homedir(), 'AppData', 'Roaming'), 'Adobe', 'After Effects')
         : path.join(os.homedir(), 'Library', 'Preferences', 'Adobe', 'After Effects');
     try {
-      const major = String(year - 2000);
+      // Versions match the year from AE 2022 (22) on; before that AE 2021 was 18, 2020 was 17...
+      const major = String(year >= 2022 ? year - 2000 : year - 2003);
       const dirs = fs
         .readdirSync(base)
         .filter(d => d.split('.')[0] === major)

@@ -47,6 +47,13 @@ describe('AEDetector', () => {
     read.mockReturnValue('"Pref_SCRIPTING_FILE_NETWORK_SECURITY" = "0"\n');
     expect(AEDetector.getScriptingFileAccess(2024)).toBe(false);
     expect(AEDetector.getScriptingFileAccess(2023)).toBeNull();
+
+    vi.spyOn(fs, 'readdirSync').mockReturnValue(['17.7', '18.4', '22.6'] as any);
+    vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+    AEDetector.getScriptingFileAccess(2021);
+    expect(String(read.mock.lastCall![0])).toContain('Adobe After Effects 18.4 Prefs.txt');
+    AEDetector.getScriptingFileAccess(2022);
+    expect(String(read.mock.lastCall![0])).toContain('Adobe After Effects 22.6 Prefs.txt');
     vi.restoreAllMocks();
   });
 
