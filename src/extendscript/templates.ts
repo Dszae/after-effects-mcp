@@ -987,13 +987,19 @@ export const ExtendScriptTemplates = {
       var param = effect.property(${JSON.stringify(params.parameterName)});
       if (!param) throw new Error("Parameter not found: " + ${JSON.stringify(params.parameterName)});
 
-      param.setValue(${JSON.stringify(params.value)});
+      var keyframed = param.numKeys > 0;
+      if (keyframed) {
+        param.setValueAtTime(comp.time, ${JSON.stringify(params.value)});
+      } else {
+        param.setValue(${JSON.stringify(params.value)});
+      }
 
       return {
         success: true,
         effect: effect.name,
         parameter: param.name,
-        value: param.value
+        value: keyframed ? param.valueAtTime(comp.time, false) : param.value,
+        keyframedAtTime: keyframed ? comp.time : null
       };
     `;
   },
