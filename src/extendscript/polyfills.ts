@@ -80,27 +80,11 @@ if (typeof JSON !== 'object') {
     if (typeof JSON.parse !== 'function') {
         JSON.parse = function (text) {
             var j;
-            function walk(holder, key) {
-                var k, v, value = holder[key];
-                if (value && typeof value === 'object') {
-                    for (k in value) {
-                        if (Object.prototype.hasOwnProperty.call(value, k)) {
-                            v = walk(value, k);
-                            if (v !== undefined) {
-                                value[k] = v;
-                            } else {
-                                delete value[k];
-                            }
-                        }
-                    }
-                }
-                return value;
-            }
             text = String(text);
             rx_escapable.lastIndex = 0;
             if (rx_one.test(text.replace(rx_two, '@').replace(rx_three, ']').replace(rx_four, ''))) {
                 j = eval('(' + text + ')');
-                return typeof reviver === 'function' ? walk({'': j}, '') : j;
+                return j;
             }
             throw new SyntaxError('JSON.parse error');
         };

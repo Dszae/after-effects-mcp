@@ -220,3 +220,62 @@ describe('ExtendScript Engine & Polyfills', () => {
     });
   });
 });
+
+describe('generated scripts run against a fake project', () => {
+  class CompItem {
+    name = 'C';
+    time = 2;
+    constructor(public layers: any = {}, private found: any = null) {}
+    layer() {
+      return this.found;
+    }
+  }
+  const run = (code: string, comp: CompItem, renderQueue: any = {}) => {
+    const app = { project: { numItems: 1, item: () => comp, renderQueue } };
+    class File {
+      constructor(public fsName: string) {}
+    }
+    return new Function('app', 'CompItem', 'File', 'ParagraphJustification', code)(app, CompItem, File, {});
+  };
+
+  it('sets a keyframed effect parameter at the current time', () => {
+    const calls: any[] = [];
+    const param = {
+      name: 'Blurriness',
+      numKeys: 2,
+      value: 0,
+      setValue: () => {
+        throw new Error('property has keyframes');
+      },
+      setValueAtTime: (time: number, value: number) => calls.push([time, value]),
+      valueAtTime: () => 25
+    };
+    const effect = { name: 'Blur', property: () => param };
+    const comp = new CompItem({}, { property: () => ({ property: () => effect }) });
+    const code = ExtendScriptTemplates.setEffectParameter({ compIdentifier: 'C', layerIdentifier: 1, effectIdentifier: 'Blur', parameterName: 'Blurriness', value: 25 });
+    expect(run(code, comp)).toMatchObject({ value: 25, keyframedAtTime: 2 });
+    expect(calls).toEqual([[2, 25]]);
+  });
+
+  it('reports a render template that does not exist and removes the queued item', () => {
+    let queued = 0;
+    const applyTemplate = (name: string) => {
+      if (name !== 'Lossless') throw new Error('no such template');
+    };
+    const items = { add: () => (queued++, { applyTemplate, outputModule: () => ({ applyTemplate }), remove: () => queued-- }) };
+    const add = (outputModuleTemplate: string) =>
+      run(ExtendScriptTemplates.renderQueueAdd({ compIdentifier: 'C', outputPath: 'C:/o.mov', outputModuleTemplate }), new CompItem(), { items, numItems: 1 });
+    expect(() => add('Losless')).toThrow('Output module template could not be applied: Losless');
+    expect(queued).toBe(0);
+    expect(add('Lossless').status).toBe('QUEUED');
+    expect(queued).toBe(1);
+  });
+
+  it('gives a text stroke a visible default width', () => {
+    const code = ExtendScriptTemplates.createTextLayer({ compIdentifier: 'C', text: 'x', strokeColor: [1, 0, 0] });
+    const doc: any = {};
+    const prop = { value: doc, setValue: () => {} };
+    run(code, new CompItem({ addText: () => ({ property: () => ({ ...prop, property: () => prop }) }) }));
+    expect(doc.strokeWidth).toBe(2);
+  });
+});

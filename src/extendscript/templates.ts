@@ -341,7 +341,7 @@ export const ExtendScriptTemplates = {
     const fontFamily = params.fontFamily ? JSON.stringify(params.fontFamily) : 'null';
     const fillColor = params.fillColor ? JSON.stringify(params.fillColor) : 'null';
     const strokeColor = params.strokeColor ? JSON.stringify(params.strokeColor) : 'null';
-    const strokeWidth = params.strokeWidth || 0;
+    const strokeWidth = params.strokeWidth ?? 2;
     const tracking = params.tracking || 0;
     const justification = params.justification || 'LEFT';
 
@@ -705,7 +705,6 @@ export const ExtendScriptTemplates = {
     };
   }): string {
     const isCompId = typeof params.compIdentifier === 'number';
-    const isLayerIdx = typeof params.layerIdentifier === 'number';
 
     return `
       var comp = null;
@@ -719,13 +718,8 @@ export const ExtendScriptTemplates = {
       }
       if (!comp) throw new Error("Composition not found: " + cId);
 
-      var layer = null;
       var lId = ${JSON.stringify(params.layerIdentifier)};
-      if (${isLayerIdx}) {
-        layer = comp.layer(lId);
-      } else {
-        layer = comp.layer(lId);
-      }
+      var layer = comp.layer(lId);
       if (!layer) throw new Error("Layer not found: " + lId);
 
       ${params.name !== undefined ? `layer.name = ${JSON.stringify(params.name)};` : ''}
@@ -987,13 +981,19 @@ export const ExtendScriptTemplates = {
       var param = effect.property(${JSON.stringify(params.parameterName)});
       if (!param) throw new Error("Parameter not found: " + ${JSON.stringify(params.parameterName)});
 
-      param.setValue(${JSON.stringify(params.value)});
+      var keyframed = param.numKeys > 0;
+      if (keyframed) {
+        param.setValueAtTime(comp.time, ${JSON.stringify(params.value)});
+      } else {
+        param.setValue(${JSON.stringify(params.value)});
+      }
 
       return {
         success: true,
         effect: effect.name,
         parameter: param.name,
-        value: param.value
+        value: keyframed ? param.valueAtTime(comp.time, false) : param.value,
+        keyframedAtTime: keyframed ? comp.time : null
       };
     `;
   },
@@ -1090,10 +1090,20 @@ export const ExtendScriptTemplates = {
 
       var rqItem = app.project.renderQueue.items.add(comp);
 
-      ${params.renderSettingsTemplate ? `try { rqItem.applyTemplate(${JSON.stringify(params.renderSettingsTemplate)}); } catch(e){}` : ''}
+      // Don't leave an item queued with the wrong settings.
+      function applyOrRemove(target, template, kind) {
+        try {
+          target.applyTemplate(template);
+        } catch (e) {
+          rqItem.remove();
+          throw new Error(kind + " template could not be applied: " + template + " (" + e.message + ")");
+        }
+      }
+
+      ${params.renderSettingsTemplate ? `applyOrRemove(rqItem, ${JSON.stringify(params.renderSettingsTemplate)}, "Render settings");` : ''}
 
       var om = rqItem.outputModule(1);
-      ${params.outputModuleTemplate ? `try { om.applyTemplate(${JSON.stringify(params.outputModuleTemplate)}); } catch(e){}` : ''}
+      ${params.outputModuleTemplate ? `applyOrRemove(om, ${JSON.stringify(params.outputModuleTemplate)}, "Output module");` : ''}
       om.file = new File(${JSON.stringify(params.outputPath)});
 
       return {
