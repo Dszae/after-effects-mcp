@@ -270,4 +270,12 @@ describe('generated scripts run against a fake project', () => {
     expect(add('Lossless').status).toBe('QUEUED');
     expect(queued).toBe(1);
   });
+
+  it('gives a text stroke a visible default width', () => {
+    const code = ExtendScriptTemplates.createTextLayer({ compIdentifier: 'C', text: 'x', strokeColor: [1, 0, 0] });
+    const doc: any = {};
+    const prop = { value: doc, setValue: () => {} };
+    run(code, new CompItem({ addText: () => ({ property: () => ({ ...prop, property: () => prop }) }) }));
+    expect(doc.strokeWidth).toBe(2);
+  });
 });

@@ -341,7 +341,7 @@ export const ExtendScriptTemplates = {
     const fontFamily = params.fontFamily ? JSON.stringify(params.fontFamily) : 'null';
     const fillColor = params.fillColor ? JSON.stringify(params.fillColor) : 'null';
     const strokeColor = params.strokeColor ? JSON.stringify(params.strokeColor) : 'null';
-    const strokeWidth = params.strokeWidth || 0;
+    const strokeWidth = params.strokeWidth ?? 2;
     const tracking = params.tracking || 0;
     const justification = params.justification || 'LEFT';
 
