@@ -705,7 +705,6 @@ export const ExtendScriptTemplates = {
     };
   }): string {
     const isCompId = typeof params.compIdentifier === 'number';
-    const isLayerIdx = typeof params.layerIdentifier === 'number';
 
     return `
       var comp = null;
@@ -719,13 +718,8 @@ export const ExtendScriptTemplates = {
       }
       if (!comp) throw new Error("Composition not found: " + cId);
 
-      var layer = null;
       var lId = ${JSON.stringify(params.layerIdentifier)};
-      if (${isLayerIdx}) {
-        layer = comp.layer(lId);
-      } else {
-        layer = comp.layer(lId);
-      }
+      var layer = comp.layer(lId);
       if (!layer) throw new Error("Layer not found: " + lId);
 
       ${params.name !== undefined ? `layer.name = ${JSON.stringify(params.name)};` : ''}
